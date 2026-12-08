@@ -11,7 +11,6 @@ import {
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 import { ApiError, isCoordinates, type createPickeatApi, type SelectedLocation } from '@/api/pickeat';
-import { BottomTabInset } from '@/constants/theme';
 
 type LocationApi = Pick<ReturnType<typeof createPickeatApi>, 'searchPlaces' | 'getPlaceLocation'>;
 type SearchResults = Awaited<ReturnType<LocationApi['searchPlaces']>>;
@@ -240,7 +239,7 @@ export function LocationPicker({ api, onSelect, onBack, onSessionExpired }: {
   }
 
   return (
-    <SafeAreaView style={styles.screen} edges={['top', 'left', 'right']}>
+    <SafeAreaView style={styles.screen}>
       <KeyboardAvoidingView style={styles.frame} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView key={mode} style={styles.scroll} contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
@@ -332,7 +331,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   frame: { flex: 1, width: '100%', maxWidth: 560, alignSelf: 'center' },
   scroll: { flex: 1 },
-  content: { paddingTop: Platform.OS === 'web' ? 72 : 20, paddingBottom: 20, paddingHorizontal: 24, gap: 16 },
+  content: { paddingTop: 20, paddingBottom: 20, paddingHorizontal: 24, gap: 16 },
   back: { width: 48, height: 48, justifyContent: 'center', alignItems: 'flex-start' },
   backIcon: { width: 24, height: 24 },
   title: { color: colors.heading, fontSize: 24, fontWeight: '700', lineHeight: 32 },
@@ -360,8 +359,7 @@ const styles = StyleSheet.create({
   status: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   notice: { flexShrink: 1, fontSize: 15, lineHeight: 22, color: colors.heading },
   footer: {
-    paddingTop: 16, paddingHorizontal: 24, gap: 6,
-    paddingBottom: 16 + (Platform.OS === 'ios' ? BottomTabInset : 0),
+    paddingTop: 16, paddingHorizontal: 24, gap: 6, paddingBottom: 16,
     borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border,
   },
   action: {

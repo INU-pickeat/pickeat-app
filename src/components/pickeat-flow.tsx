@@ -61,7 +61,7 @@ export default function PickeatFlow() {
 
   return (
     <ThemedView style={styles.screen}>
-      <SafeAreaView style={styles.screen} edges={['top', 'left', 'right']}>
+      <SafeAreaView style={styles.screen}>
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
           <ThemedText type="title">Pickeat</ThemedText>
           <ThemedText type="subtitle">로그인</ThemedText>
@@ -82,6 +82,6 @@ export default function PickeatFlow() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  content: { width: '100%', maxWidth: 560, alignSelf: 'center', padding: 20, paddingBottom: 100, gap: 12 },
+  content: { width: '100%', maxWidth: 560, alignSelf: 'center', padding: 20, gap: 12 },
   input: { borderWidth: 1, borderRadius: 8, minHeight: 48, paddingHorizontal: 12, fontSize: 16 },
 });

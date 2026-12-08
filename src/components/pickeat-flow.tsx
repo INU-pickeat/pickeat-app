@@ -121,6 +121,11 @@ export default function PickeatFlow() {
     setError('');
   }
 
+  if (signedIn && !location) {
+    return <LocationPicker api={api} onSelect={setLocation} onBack={() => setSignedIn(false)}
+      onSessionExpired={expireSession} />;
+  }
+
   return (
     <ThemedView style={styles.screen}>
       <SafeAreaView style={styles.screen} edges={['top', 'left', 'right']}>
@@ -139,8 +144,6 @@ export default function PickeatFlow() {
                 editable={!busy} />
               <Button title="로그인" onPress={login} disabled={!!busy} />
             </>
-          ) : !location ? (
-            <LocationPicker api={api} onSelect={setLocation} onSessionExpired={expireSession} />
           ) : saved ? (
             <>
               <ThemedText type="subtitle">Pick 저장 완료</ThemedText>
@@ -166,7 +169,7 @@ export default function PickeatFlow() {
           ) : (
             <>
               <ThemedText type="subtitle">추천 조건</ThemedText>
-              <ThemedText>추천 위치 · {location.name}</ThemedText>
+              <ThemedText>추천 위치 · {location?.name}</ThemedText>
               <Button title="위치 변경" onPress={editConditions} disabled={!!busy} />
               <ThemedText>음식 종류</ThemedText>
               <Options values={['ANY', ...allCategories]} labels={{ ANY: '전체', ...foodCategories }}

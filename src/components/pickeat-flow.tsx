@@ -4,15 +4,15 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import {
   ApiError, companions, createPickeatApi, foodCategories,
-  type Companion, type FoodCategory, type Recommendation, type Restaurant,
+  type Companion, type FoodCategory, type Recommendation, type Restaurant, type SelectedLocation,
 } from '@/api/pickeat';
+import { LocationPicker } from '@/components/location-picker';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { useTheme } from '@/hooks/use-theme';
 
 const allCategories = Object.keys(foodCategories) as FoodCategory[];
 const companionOptions = Object.keys(companions) as Companion[];
-const coordinate = /^-?(?:\d+(?:\.\d+)?|\.\d+)$/;
 
 function Options<T extends string>({ values, labels, selected, onSelect, disabled }: {
   values: T[];
@@ -36,8 +36,7 @@ export default function PickeatFlow() {
   const [signedIn, setSignedIn] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [latitude, setLatitude] = useState('');
-  const [longitude, setLongitude] = useState('');
+  const [location, setLocation] = useState<SelectedLocation>();
   const [category, setCategory] = useState<FoodCategory | 'ANY'>('ANY');
   const [companionType, setCompanion] = useState<Companion>('SOLO');
   const [result, setResult] = useState<Recommendation>();
@@ -49,6 +48,13 @@ export default function PickeatFlow() {
   const theme = useTheme();
   const inputStyle = [styles.input, { color: theme.text, borderColor: theme.textSecondary }];
 
+  function expireSession() {
+    setSignedIn(false);
+    setLocation(undefined);
+    setResult(undefined);
+    setError('로그인이 만료되었습니다. 다시 로그인해 주세요.');
+  }
+
   async function run(label: string, action: () => Promise<void>) {
     if (locked.current) return;
     locked.current = true;
@@ -59,9 +65,7 @@ export default function PickeatFlow() {
     } catch (failure) {
       if (failure instanceof ApiError) {
         if (failure.status === 401 && signedIn) {
-          setSignedIn(false);
-          setResult(undefined);
-          setError('로그인이 만료되었습니다. 다시 로그인해 주세요.');
+          expireSession();
         } else if (failure.status === 401) {
           setError('이메일과 비밀번호를 확인하고 다시 시도해 주세요.');
         } else if (failure.code === 'PICK_003') {
@@ -89,16 +93,11 @@ export default function PickeatFlow() {
   }
 
   function recommend() {
+    if (!location) return;
     void run('추천 중…', async () => {
-      const lat = latitude.trim();
-      const lon = longitude.trim();
-      if (!coordinate.test(lat) || !coordinate.test(lon) ||
-          Math.abs(Number(lat)) > 90 || Math.abs(Number(lon)) > 180) {
-        throw new ApiError('위도는 -90~90, 경도는 -180~180 사이의 숫자를 입력해 주세요.');
-      }
       setResult(await api.recommend({
-        latitude: Number(lat),
-        longitude: Number(lon),
+        latitude: location.latitude,
+        longitude: location.longitude,
         foodCategories: category === 'ANY' ? allCategories : [category],
         companionType,
       }));
@@ -115,6 +114,7 @@ export default function PickeatFlow() {
   }
 
   function editConditions() {
+    setLocation(undefined);
     setResult(undefined);
     setSaved(undefined);
     setConflict(false);
@@ -139,6 +139,8 @@ export default function PickeatFlow() {
                 editable={!busy} />
               <Button title="로그인" onPress={login} disabled={!!busy} />
             </>
+          ) : !location ? (
+            <LocationPicker api={api} onSelect={setLocation} onSessionExpired={expireSession} />
           ) : saved ? (
             <>
               <ThemedText type="subtitle">Pick 저장 완료</ThemedText>
@@ -163,15 +165,9 @@ export default function PickeatFlow() {
             </>
           ) : (
             <>
-              <ThemedText type="subtitle">위치·조건 입력</ThemedText>
-              <ThemedText>위도</ThemedText>
-              <TextInput style={inputStyle} accessibilityLabel="위도" value={latitude}
-                onChangeText={setLatitude} keyboardType="numbers-and-punctuation"
-                placeholder="예: 37.5764" placeholderTextColor={theme.textSecondary} editable={!busy} />
-              <ThemedText>경도</ThemedText>
-              <TextInput style={inputStyle} accessibilityLabel="경도" value={longitude}
-                onChangeText={setLongitude} keyboardType="numbers-and-punctuation"
-                placeholder="예: 127.0015" placeholderTextColor={theme.textSecondary} editable={!busy} />
+              <ThemedText type="subtitle">추천 조건</ThemedText>
+              <ThemedText>추천 위치 · {location.name}</ThemedText>
+              <Button title="위치 변경" onPress={editConditions} disabled={!!busy} />
               <ThemedText>음식 종류</ThemedText>
               <Options values={['ANY', ...allCategories]} labels={{ ANY: '전체', ...foodCategories }}
                 selected={category} onSelect={setCategory} disabled={!!busy} />

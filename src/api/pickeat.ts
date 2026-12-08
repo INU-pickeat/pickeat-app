@@ -34,6 +34,9 @@ export type Restaurant = {
   distanceMeters: number;
 };
 export type Recommendation = { sessionId: number; items: Restaurant[] };
+export type Coordinates = { latitude: number; longitude: number };
+export type SelectedLocation = Coordinates & { name: string };
+type SearchPlace = { restaurantId: number; name: string; address: string | null };
 type Tokens = { accessToken: string; refreshToken: string };
 
 export class ApiError extends Error {
@@ -55,6 +58,16 @@ function isId(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
 }
 
+export function isCoordinates(value: Record<string, unknown>): value is Coordinates {
+  const { latitude, longitude } = value;
+  return typeof latitude === 'number' && Math.abs(latitude) <= 90 &&
+    typeof longitude === 'number' && Math.abs(longitude) <= 180;
+}
+
+function searchText(value: string) {
+  return value.normalize('NFC').toLowerCase().replace(/\s+/g, '');
+}
+
 function isRestaurant(value: unknown): value is Restaurant {
   const item = record(value);
   return isId(item.restaurantId) && isId(item.rank) && typeof item.name === 'string' &&
@@ -74,18 +87,18 @@ export function createPickeatApi(baseUrl = apiBaseUrl, fetcher: typeof fetch = f
   let tokens: Tokens | undefined;
   let refreshing: Promise<Tokens> | undefined;
 
-  async function post(path: string, body: object, accessToken?: string): Promise<unknown> {
+  async function request(path: string, body?: object, accessToken?: string): Promise<unknown> {
     if (!baseUrl?.trim()) throw new ApiError('개발 서버에 API 주소를 설정해 주세요.');
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 15000);
     try {
       const response = await fetcher(`${baseUrl.trim().replace(/\/+$/, '')}/v1${path}`, {
-        method: 'POST',
+        method: body ? 'POST' : 'GET',
         headers: {
-          'Content-Type': 'application/json',
+          ...(body ? { 'Content-Type': 'application/json' } : {}),
           ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
         },
-        body: JSON.stringify(body),
+        body: body ? JSON.stringify(body) : undefined,
         signal: controller.signal,
       });
       const data: unknown = await response.json().catch(() => undefined);
@@ -107,7 +120,7 @@ export function createPickeatApi(baseUrl = apiBaseUrl, fetcher: typeof fetch = f
     if (!tokens) throw new ApiError('다시 로그인해 주세요.', 401);
     if (tokens !== previous) return tokens;
     if (!refreshing) {
-      refreshing = post('/auth/refresh', { refreshToken: previous.refreshToken })
+      refreshing = request('/auth/refresh', { refreshToken: previous.refreshToken })
         .then(readTokens)
         .then((updated) => (tokens = updated))
         .catch((error: unknown) => {
@@ -122,16 +135,16 @@ export function createPickeatApi(baseUrl = apiBaseUrl, fetcher: typeof fetch = f
     return refreshing;
   }
 
-  async function authorizedPost(path: string, body: object) {
+  async function authorizedRequest(path: string, body?: object) {
     if (!tokens) throw new ApiError('다시 로그인해 주세요.', 401);
     const current = refreshing ? await refreshing : tokens;
     try {
-      return await post(path, body, current.accessToken);
+      return await request(path, body, current.accessToken);
     } catch (error) {
       if (!(error instanceof ApiError) || error.status !== 401) throw error;
       const updated = await refresh(current);
       try {
-        return await post(path, body, updated.accessToken);
+        return await request(path, body, updated.accessToken);
       } catch (retryError) {
         if (retryError instanceof ApiError && retryError.status === 401 && tokens === updated) {
           tokens = undefined;
@@ -143,17 +156,45 @@ export function createPickeatApi(baseUrl = apiBaseUrl, fetcher: typeof fetch = f
 
   return {
     async login(email: string, password: string) {
-      tokens = readTokens(await post('/auth/login', { email: email.trim().toLowerCase(), password }));
+      tokens = readTokens(await request('/auth/login', { email: email.trim().toLowerCase(), password }));
+    },
+    async searchPlaces(query: string): Promise<SearchPlace[]> {
+      const term = searchText(query);
+      if (!term) return [];
+      const { spots } = record(await request('/discovery-spots'));
+      if (!Array.isArray(spots)) throw new ApiError('장소 목록을 확인할 수 없습니다. 다시 시도해 주세요.');
+      const matches = new Map<number, SearchPlace>();
+      for (const value of spots) {
+        const { regionName, restaurants } = record(value);
+        if (!Array.isArray(restaurants)) continue;
+        for (const item of restaurants) {
+          const { restaurantId, name, address } = record(item);
+          if (!isId(restaurantId) || typeof name !== 'string') continue;
+          const labels = [name, address, regionName];
+          if (labels.some((label) => typeof label === 'string' && searchText(label).includes(term))) {
+            matches.set(restaurantId, { restaurantId, name, address: typeof address === 'string' ? address : null });
+          }
+        }
+      }
+      return [...matches.values()];
+    },
+    async getPlaceLocation(restaurantId: number): Promise<SelectedLocation> {
+      const place = record(await authorizedRequest(`/restaurants/${restaurantId}`));
+      const { name, id } = place;
+      if (id !== restaurantId || typeof name !== 'string' || !isCoordinates(place)) {
+        throw new ApiError('이 장소의 위치를 확인할 수 없습니다. 다른 장소를 선택해 주세요.');
+      }
+      return { name, latitude: place.latitude, longitude: place.longitude };
     },
     async recommend(input: RecommendationInput): Promise<Recommendation> {
-      const { sessionId, items } = record(await authorizedPost('/recommendations', input));
+      const { sessionId, items } = record(await authorizedRequest('/recommendations', input));
       if (!isId(sessionId) || !Array.isArray(items) || !items.every(isRestaurant)) {
         throw new ApiError('추천 결과를 확인할 수 없습니다. 다시 시도해 주세요.');
       }
       return { sessionId, items: [...items].sort((a, b) => a.rank - b.rank) };
     },
     async savePick(recommendationSessionId: number, restaurantId: number) {
-      const data = record(await authorizedPost('/picks', { recommendationSessionId, restaurantId }));
+      const data = record(await authorizedRequest('/picks', { recommendationSessionId, restaurantId }));
       if (!isId(data.pickId) || data.restaurantId !== restaurantId || data.status !== 'SELECTED') {
         throw new ApiError('Pick 저장 응답을 확인할 수 없습니다.');
       }

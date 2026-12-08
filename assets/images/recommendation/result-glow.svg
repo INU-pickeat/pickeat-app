@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 390 844" preserveAspectRatio="none">
+  <defs><radialGradient id="glow"><stop stop-color="#F87816" stop-opacity=".52"/><stop offset="1" stop-color="#F87816" stop-opacity="0"/></radialGradient></defs>
+  <ellipse fill="url(#glow)" cx="397" cy="35" rx="179" ry="174"/>
+  <ellipse fill="url(#glow)" cx="-32" cy="420" rx="183" ry="181"/>
+  <ellipse fill="url(#glow)" cx="382" cy="806" rx="184" ry="176"/>
+</svg>

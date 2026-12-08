@@ -21,19 +21,24 @@ export const companions = {
 
 export type FoodCategory = keyof typeof foodCategories;
 export type Companion = keyof typeof companions;
+export type PriceRange = { min: number; max: number };
 type RecommendationInput = {
   latitude: number;
   longitude: number;
   foodCategories: FoodCategory[];
   companionType: Companion;
+  priceRange?: PriceRange;
 };
 export type Restaurant = {
   restaurantId: number;
   name: string;
   rank: number;
   distanceMeters: number;
+  foodCategory?: FoodCategory;
+  representativeImageUrl?: string | null;
+  dataAttribution?: string | null;
 };
-export type Recommendation = { sessionId: number; items: Restaurant[] };
+export type Recommendation = { sessionId: number; items: Restaurant[]; radiusMeters?: number };
 export type Coordinates = { latitude: number; longitude: number };
 export type SelectedLocation = Coordinates & { name: string };
 type SearchPlace = { restaurantId: number; name: string; address: string | null };
@@ -187,11 +192,15 @@ export function createPickeatApi(baseUrl = apiBaseUrl, fetcher: typeof fetch = f
       return { name, latitude: place.latitude, longitude: place.longitude };
     },
     async recommend(input: RecommendationInput): Promise<Recommendation> {
-      const { sessionId, items } = record(await authorizedRequest('/recommendations', input));
+      const { sessionId, items, radiusMeters } = record(await authorizedRequest('/recommendations', input));
       if (!isId(sessionId) || !Array.isArray(items) || !items.every(isRestaurant)) {
         throw new ApiError('추천 결과를 확인할 수 없습니다. 다시 시도해 주세요.');
       }
-      return { sessionId, items: [...items].sort((a, b) => a.rank - b.rank) };
+      return {
+        sessionId,
+        items: [...items].sort((a, b) => a.rank - b.rank),
+        ...(typeof radiusMeters === 'number' && Number.isFinite(radiusMeters) ? { radiusMeters } : {}),
+      };
     },
     async savePick(recommendationSessionId: number, restaurantId: number) {
       const data = record(await authorizedRequest('/picks', { recommendationSessionId, restaurantId }));

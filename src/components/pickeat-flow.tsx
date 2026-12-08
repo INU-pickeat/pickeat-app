@@ -1,35 +1,13 @@
 import { useRef, useState } from 'react';
-import { Button, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Button, ScrollView, StyleSheet, TextInput } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import {
-  ApiError, companions, createPickeatApi, foodCategories,
-  type Companion, type FoodCategory, type Recommendation, type Restaurant, type SelectedLocation,
-} from '@/api/pickeat';
+import { ApiError, createPickeatApi, type SelectedLocation } from '@/api/pickeat';
 import { LocationPicker } from '@/components/location-picker';
+import { RecommendationFlow } from '@/components/recommendation-flow';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { useTheme } from '@/hooks/use-theme';
-
-const allCategories = Object.keys(foodCategories) as FoodCategory[];
-const companionOptions = Object.keys(companions) as Companion[];
-
-function Options<T extends string>({ values, labels, selected, onSelect, disabled }: {
-  values: T[];
-  labels: Record<T, string>;
-  selected: T;
-  onSelect: (value: T) => void;
-  disabled: boolean;
-}) {
-  return (
-    <View style={styles.options}>
-      {values.map((value) => (
-        <Button key={value} title={value === selected ? `✓ ${labels[value]}` : labels[value]}
-          onPress={() => onSelect(value)} disabled={disabled || value === selected} />
-      ))}
-    </View>
-  );
-}
 
 export default function PickeatFlow() {
   const [api] = useState(() => createPickeatApi());
@@ -37,12 +15,7 @@ export default function PickeatFlow() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [location, setLocation] = useState<SelectedLocation>();
-  const [category, setCategory] = useState<FoodCategory | 'ANY'>('ANY');
-  const [companionType, setCompanion] = useState<Companion>('SOLO');
-  const [result, setResult] = useState<Recommendation>();
-  const [saved, setSaved] = useState<{ restaurant: Restaurant; id: number }>();
-  const [conflict, setConflict] = useState(false);
-  const [busy, setBusy] = useState<string>();
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const locked = useRef(false);
   const theme = useTheme();
@@ -51,79 +24,39 @@ export default function PickeatFlow() {
   function expireSession() {
     setSignedIn(false);
     setLocation(undefined);
-    setResult(undefined);
     setError('로그인이 만료되었습니다. 다시 로그인해 주세요.');
   }
 
-  async function run(label: string, action: () => Promise<void>) {
+  async function login() {
     if (locked.current) return;
+    if (!email.trim() || !password) {
+      setError('이메일과 비밀번호를 입력해 주세요.');
+      return;
+    }
     locked.current = true;
-    setBusy(label);
+    setBusy(true);
     setError('');
     try {
-      await action();
-    } catch (failure) {
-      if (failure instanceof ApiError) {
-        if (failure.status === 401 && signedIn) {
-          expireSession();
-        } else if (failure.status === 401) {
-          setError('이메일과 비밀번호를 확인하고 다시 시도해 주세요.');
-        } else if (failure.code === 'PICK_003') {
-          setConflict(true);
-          setError('이 추천 세션에는 이미 Pick이 기록되어 있습니다.');
-        } else {
-          setError(failure.message);
-        }
-      } else {
-        setError('요청에 실패했습니다. 다시 시도해 주세요.');
-      }
-    } finally {
-      locked.current = false;
-      setBusy(undefined);
-    }
-  }
-
-  function login() {
-    void run('로그인 중…', async () => {
-      if (!email.trim() || !password) throw new ApiError('이메일과 비밀번호를 입력해 주세요.');
       await api.login(email, password);
       setPassword('');
       setSignedIn(true);
-    });
+    } catch (failure) {
+      const message = failure instanceof ApiError
+        ? (failure.status === 401 ? '이메일과 비밀번호를 확인하고 다시 시도해 주세요.' : failure.message)
+        : '요청에 실패했습니다. 다시 시도해 주세요.';
+      setError(message);
+    } finally {
+      locked.current = false;
+      setBusy(false);
+    }
   }
 
-  function recommend() {
-    if (!location) return;
-    void run('추천 중…', async () => {
-      setResult(await api.recommend({
-        latitude: location.latitude,
-        longitude: location.longitude,
-        foodCategories: category === 'ANY' ? allCategories : [category],
-        companionType,
-      }));
-      setConflict(false);
-    });
-  }
-
-  function save(restaurant: Restaurant) {
-    if (!result || saved || conflict) return;
-    void run('Pick 저장 중…', async () => {
-      const id = await api.savePick(result.sessionId, restaurant.restaurantId);
-      setSaved({ restaurant, id });
-    });
-  }
-
-  function editConditions() {
-    setLocation(undefined);
-    setResult(undefined);
-    setSaved(undefined);
-    setConflict(false);
-    setError('');
-  }
-
-  if (signedIn && !location) {
-    return <LocationPicker api={api} onSelect={setLocation} onBack={() => setSignedIn(false)}
-      onSessionExpired={expireSession} />;
+  if (signedIn) {
+    return location
+      ? <RecommendationFlow api={api} location={location} onChangeLocation={() => setLocation(undefined)}
+          onSessionExpired={expireSession} />
+      : <LocationPicker api={api} onSelect={setLocation} onBack={() => setSignedIn(false)}
+          onSessionExpired={expireSession} />;
   }
 
   return (
@@ -131,56 +64,15 @@ export default function PickeatFlow() {
       <SafeAreaView style={styles.screen} edges={['top', 'left', 'right']}>
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
           <ThemedText type="title">Pickeat</ThemedText>
-          {!signedIn ? (
-            <>
-              <ThemedText type="subtitle">로그인</ThemedText>
-              <ThemedText>이메일</ThemedText>
-              <TextInput style={inputStyle} accessibilityLabel="이메일" value={email}
-                onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address"
-                autoComplete="email" editable={!busy} />
-              <ThemedText>비밀번호</ThemedText>
-              <TextInput style={inputStyle} accessibilityLabel="비밀번호" value={password}
-                onChangeText={setPassword} secureTextEntry autoComplete="current-password"
-                editable={!busy} />
-              <Button title="로그인" onPress={login} disabled={!!busy} />
-            </>
-          ) : saved ? (
-            <>
-              <ThemedText type="subtitle">Pick 저장 완료</ThemedText>
-              <ThemedText>{saved.restaurant.name} · Pick #{saved.id}</ThemedText>
-              <Button title="새 추천 받기" onPress={editConditions} />
-            </>
-          ) : result ? (
-            <>
-              <ThemedText type="subtitle">추천 결과</ThemedText>
-              {result.items.length === 0 && <ThemedText>조건에 맞는 식당이 없습니다.</ThemedText>}
-              {result.items.map((restaurant) => (
-                <ThemedView key={restaurant.restaurantId} type="backgroundElement" style={styles.card}>
-                  <ThemedText type="subtitle">{restaurant.name}</ThemedText>
-                  <ThemedText>{Math.round(restaurant.distanceMeters)} m</ThemedText>
-                  <Button title="Pick 저장" accessibilityLabel={`${restaurant.name} Pick 저장`}
-                    onPress={() => save(restaurant)} disabled={!!busy || conflict} />
-                </ThemedView>
-              ))}
-              {result.items.length === 0 &&
-                <Button title="다시 추천받기" onPress={recommend} disabled={!!busy} />}
-              <Button title="위치·조건 바꾸기" onPress={editConditions} disabled={!!busy} />
-            </>
-          ) : (
-            <>
-              <ThemedText type="subtitle">추천 조건</ThemedText>
-              <ThemedText>추천 위치 · {location?.name}</ThemedText>
-              <Button title="위치 변경" onPress={editConditions} disabled={!!busy} />
-              <ThemedText>음식 종류</ThemedText>
-              <Options values={['ANY', ...allCategories]} labels={{ ANY: '전체', ...foodCategories }}
-                selected={category} onSelect={setCategory} disabled={!!busy} />
-              <ThemedText>동행</ThemedText>
-              <Options values={companionOptions} labels={companions} selected={companionType}
-                onSelect={setCompanion} disabled={!!busy} />
-              <Button title="추천받기" onPress={recommend} disabled={!!busy} />
-            </>
-          )}
-          {!!busy && <ThemedText accessibilityLiveRegion="polite">{busy}</ThemedText>}
+          <ThemedText type="subtitle">로그인</ThemedText>
+          <ThemedText>이메일</ThemedText>
+          <TextInput style={inputStyle} accessibilityLabel="이메일" value={email} onChangeText={setEmail}
+            autoCapitalize="none" keyboardType="email-address" autoComplete="email" editable={!busy} />
+          <ThemedText>비밀번호</ThemedText>
+          <TextInput style={inputStyle} accessibilityLabel="비밀번호" value={password}
+            onChangeText={setPassword} secureTextEntry autoComplete="current-password" editable={!busy} />
+          <Button title="로그인" onPress={login} disabled={busy} />
+          {busy && <ThemedText accessibilityLiveRegion="polite">로그인 중…</ThemedText>}
           {!!error && <ThemedText accessibilityRole="alert">{error}</ThemedText>}
         </ScrollView>
       </SafeAreaView>
@@ -192,6 +84,4 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   content: { width: '100%', maxWidth: 560, alignSelf: 'center', padding: 20, paddingBottom: 100, gap: 12 },
   input: { borderWidth: 1, borderRadius: 8, minHeight: 48, paddingHorizontal: 12, fontSize: 16 },
-  options: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  card: { padding: 12, borderRadius: 12, gap: 8 },
 });

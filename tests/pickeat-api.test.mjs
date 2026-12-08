@@ -103,3 +103,21 @@ test('탐색 스팟 검색은 일치하는 장소를 중복 없이 반환하고 
   });
   check();
 });
+
+test('추천 가격은 원화로 전달하고 사진·거리 메타데이터와 서버 추천 반경을 유지', async () => {
+  const priceInput = { ...input, priceRange: { min: 20000, max: 120000 } };
+  const first = {
+    ...session.items[0],
+    foodCategory: 'KOREAN',
+    representativeImageUrl: '/api/v1/restaurants/23/photo',
+    dataAttribution: 'Google Maps',
+  };
+  const second = { ...first, restaurantId: 24, rank: 2, representativeImageUrl: null };
+  const { api, check } = fixture([
+    login,
+    { ...recommend, body: priceInput, data: { ...session, items: [second, first], radiusMeters: 1000 } },
+  ]);
+  await api.login(login.body.email, login.body.password);
+  assert.deepEqual(await api.recommend(priceInput), { ...session, items: [first, second], radiusMeters: 1000 });
+  check();
+});

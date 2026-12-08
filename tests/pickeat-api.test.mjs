@@ -13,9 +13,9 @@ function fixture(responses) {
   const api = createPickeatApi(base, async (url, init) => {
     const step = responses[index++];
     assert.ok(step, `예상하지 않은 요청: ${url}`);
-    assert.equal(init.method, 'POST');
+    assert.equal(init.method, step.body ? 'POST' : 'GET');
     assert.equal(url, `${base}v1${step.path}`);
-    assert.deepEqual(JSON.parse(init.body), step.body);
+    assert.deepEqual(init.body ? JSON.parse(init.body) : undefined, step.body);
     assert.equal(init.headers.Authorization, step.token && `Bearer ${step.token}`);
     if (step.offline) throw new TypeError('mock offline');
     return Response.json(step.data, { status: step.status ?? 200 });
@@ -74,5 +74,32 @@ test('갱신이 거절되면 인증 요청을 중단하고 다시 로그인을 �
   await api.login(login.body.email, login.body.password);
   await assert.rejects(api.recommend(input), { status: 401 });
   await assert.rejects(api.recommend(input), { status: 401 });
+  check();
+});
+
+test('탐색 스팟 검색은 일치하는 장소를 중복 없이 반환하고 선택한 식당의 좌표를 조회', async () => {
+  const place = { restaurantId: 23, name: '테스트 식당', address: '서울 종로구 대학로' };
+  const discovery = {
+    path: '/discovery-spots',
+    data: { spots: [{ regionName: '대학로', restaurants: [place, place] }] },
+  };
+  const location = { name: place.name, latitude: 37.5764, longitude: 127.0015 };
+  const { api, check } = fixture([
+    login, discovery, discovery, { ...discovery, status: 503 },
+    { path: '/restaurants/23', token: firstTokens.accessToken, data: { id: 23, ...location } },
+    { path: '/restaurants/23', token: firstTokens.accessToken, data: { id: 23, ...location, latitude: 100 } },
+    recommend,
+  ]);
+  await api.login(login.body.email, login.body.password);
+  assert.deepEqual(await api.searchPlaces('종로구 대학로'), [place]);
+  assert.deepEqual(await api.searchPlaces('없는 장소'), []);
+  await assert.rejects(api.searchPlaces('대학로'), { status: 503 });
+  const selected = await api.getPlaceLocation(23);
+  assert.deepEqual(selected, location);
+  await assert.rejects(api.getPlaceLocation(23), /장소의 위치/);
+  await api.recommend({
+    latitude: selected.latitude, longitude: selected.longitude,
+    foodCategories: input.foodCategories, companionType: input.companionType,
+  });
   check();
 });

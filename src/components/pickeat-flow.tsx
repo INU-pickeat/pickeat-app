@@ -122,7 +122,8 @@ export default function PickeatFlow() {
   }
 
   if (signedIn && !location) {
-    return <LocationPicker api={api} onSelect={setLocation} onSessionExpired={expireSession} />;
+    return <LocationPicker api={api} onSelect={setLocation} onBack={() => setSignedIn(false)}
+      onSessionExpired={expireSession} />;
   }
 
   return (

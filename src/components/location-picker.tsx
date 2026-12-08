@@ -1,12 +1,14 @@
+import { useFonts } from 'expo-font';
 import { Image } from 'expo-image';
 import * as Location from 'expo-location';
 import { useFocusEffect } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import { useCallback, useRef, useState } from 'react';
 import {
-  ActivityIndicator, BackHandler, Keyboard, KeyboardAvoidingView, Platform,
+  ActivityIndicator, BackHandler, Keyboard, KeyboardAvoidingView, Modal, Platform,
   Pressable, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 import { ApiError, isCoordinates, type createPickeatApi, type SelectedLocation } from '@/api/pickeat';
 import { BottomTabInset } from '@/constants/theme';
@@ -26,19 +28,22 @@ const colors = {
 };
 const backIcon = require('@/assets/images/location/back.svg');
 const searchIcon = require('@/assets/images/location/search.svg');
+const confirmationFonts = {
+  'Pretendard-SemiBold': require('@/assets/fonts/pretendard/Pretendard-SemiBold.otf'),
+  'Pretendard-Bold': require('@/assets/fonts/pretendard/Pretendard-Bold.otf'),
+};
 
-function LocationAction({ label, onPress, disabled, secondary }: {
+function LocationAction({ label, onPress, disabled }: {
   label: string;
   onPress: () => void;
   disabled?: boolean;
-  secondary?: boolean;
 }) {
   return (
     <Pressable accessibilityRole="button" accessibilityState={{ disabled }} disabled={disabled}
       onPress={onPress} style={({ pressed }) => [
-        styles.action, secondary && styles.secondaryAction, (pressed || disabled) && styles.dimmed,
+        styles.action, (pressed || disabled) && styles.dimmed,
       ]}>
-      <Text style={[styles.actionText, secondary && styles.secondaryActionText]}>{label}</Text>
+      <Text style={styles.actionText}>{label}</Text>
     </Pressable>
   );
 }
@@ -58,11 +63,13 @@ async function getCurrentCoordinates() {
   }
 }
 
-export function LocationPicker({ api, onSelect, onSessionExpired }: {
+export function LocationPicker({ api, onSelect, onBack, onSessionExpired }: {
   api: LocationApi;
   onSelect: (location: SelectedLocation) => void;
+  onBack: () => void;
   onSessionExpired: () => void;
 }) {
+  const [fontsLoaded] = useFonts(confirmationFonts);
   const [mode, setMode] = useState<'choose' | 'search' | 'coordinates'>('choose');
   const [current, setCurrent] = useState<SelectedLocation>();
   const [query, setQuery] = useState('');
@@ -159,36 +166,90 @@ export function LocationPicker({ api, onSelect, onSessionExpired }: {
 
   const canSearch = !!query.trim() && !status;
 
+  if (mode === 'choose') {
+    const close = () => {
+      operation.current++;
+      onBack();
+    };
+    return (
+      <Modal animationType="none" onRequestClose={close} statusBarTranslucent navigationBarTranslucent>
+        <SafeAreaProvider>
+          <SafeAreaView style={styles.screen}>
+            <StatusBar style="dark" />
+            <View style={styles.frame}>
+              <ScrollView style={styles.scroll} contentInsetAdjustmentBehavior="never">
+                <View style={confirmStyles.header}>
+                  <Pressable accessibilityRole="button" accessibilityLabel="뒤로가기" hitSlop={10}
+                    onPress={close} style={confirmStyles.back}>
+                    <Image source={backIcon} style={styles.backIcon} contentFit="contain" accessible={false} />
+                  </Pressable>
+                  <Text accessibilityRole="header" style={[confirmStyles.title, fontsLoaded && confirmStyles.semiBold]}>
+                    지금 <Text style={[confirmStyles.highlight, fontsLoaded && confirmStyles.bold]}>
+                      {current ? '현재 위치' : '어디에'}
+                    </Text>
+                    {'\n'}{current ? '이신가요?' : '계신가요?'}
+                  </Text>
+                  <Text style={[confirmStyles.subtitle, fontsLoaded && confirmStyles.semiBold]}>
+                    빠른 맛집 추천을 위해 위치를 확인해요.
+                  </Text>
+                </View>
+                <View style={confirmStyles.content}>
+                  {current && (
+                    <View style={styles.placeCard}>
+                      <Text style={styles.placeName}>현재 위치</Text>
+                      <Text style={styles.description}>
+                        위도 {current.latitude.toFixed(4)} · 경도 {current.longitude.toFixed(4)}
+                      </Text>
+                    </View>
+                  )}
+                  {!!status && (
+                    <View style={styles.status}>
+                      <ActivityIndicator color={colors.heading} />
+                      <Text accessibilityLiveRegion="polite" style={styles.notice}>{status}</Text>
+                    </View>
+                  )}
+                  {!!error && <Text accessibilityRole="alert" style={styles.notice}>{error}</Text>}
+                  {__DEV__ && (
+                    <Pressable accessibilityRole="button" onPress={() => switchMode('coordinates')}
+                      style={confirmStyles.developerAction}>
+                      <Text style={styles.description}>좌표 직접 입력 (개발용)</Text>
+                    </Pressable>
+                  )}
+                </View>
+              </ScrollView>
+              <View style={confirmStyles.footer}>
+                <Pressable accessibilityRole="button" accessibilityState={{ disabled: !!status }}
+                  disabled={!!status} hitSlop={4} onPress={current ? () => onSelect(current) : locate}
+                  style={({ pressed }) => [confirmStyles.primary, (pressed || status) && styles.dimmed]}>
+                  <Text style={[confirmStyles.primaryText, fontsLoaded && confirmStyles.bold]}>
+                    {current ? '네, 맞아요' : '현재 위치 사용'}
+                  </Text>
+                </Pressable>
+                <Pressable accessibilityRole="button" hitSlop={4} onPress={() => switchMode('search')}
+                  style={({ pressed }) => [confirmStyles.secondary, pressed && styles.dimmed]}>
+                  <Text style={[confirmStyles.secondaryText, fontsLoaded && confirmStyles.semiBold]}>
+                    {current ? '아니요, 다른 위치로 설정하기' : '장소·주소 검색'}
+                  </Text>
+                </Pressable>
+              </View>
+            </View>
+          </SafeAreaView>
+        </SafeAreaProvider>
+      </Modal>
+    );
+  }
+
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'left', 'right']}>
       <KeyboardAvoidingView style={styles.frame} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView key={mode} style={styles.scroll} contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
           contentInsetAdjustmentBehavior="never">
-          {mode !== 'choose' && (
-            <Pressable accessibilityRole="button" accessibilityLabel="뒤로가기"
-              onPress={() => switchMode('choose')}
-              style={({ pressed }) => [styles.back, pressed && styles.dimmed]}>
-              <Image source={backIcon} style={styles.backIcon} contentFit="contain" accessible={false} />
-            </Pressable>
-          )}
-          {mode === 'choose' && (
-            <>
-              <Text accessibilityRole="header" style={styles.confirmTitle}>
-                지금 <Text style={styles.titleAccent}>{current ? '이 위치가' : '어디에'}</Text>
-                {'\n'}{current ? '맞나요?' : '계신가요?'}
-              </Text>
-              <Text style={styles.description}>빠른 맛집 추천을 위해 위치를 확인해요.</Text>
-              {current && (
-                <View style={styles.placeCard}>
-                  <Text style={styles.placeName}>현재 위치</Text>
-                  <Text style={styles.description}>
-                    위도 {current.latitude.toFixed(4)} · 경도 {current.longitude.toFixed(4)}
-                  </Text>
-                </View>
-              )}
-            </>
-          )}
+          <Pressable accessibilityRole="button" accessibilityLabel="뒤로가기"
+            onPress={() => switchMode('choose')}
+            style={({ pressed }) => [styles.back, pressed && styles.dimmed]}>
+            <Image source={backIcon} style={styles.backIcon} contentFit="contain" accessible={false} />
+          </Pressable>
           {mode === 'search' && (
             <>
               <Text accessibilityRole="header" style={styles.title}>어디에서 찾고 싶으세요?</Text>
@@ -255,16 +316,6 @@ export function LocationPicker({ api, onSelect, onSessionExpired }: {
           {!!error && <Text accessibilityRole="alert" style={styles.notice}>{error}</Text>}
         </ScrollView>
         <View style={styles.footer}>
-          {mode === 'choose' && (
-            <>
-              <LocationAction label={current ? '네, 맞아요' : '현재 위치 사용'} disabled={!!status}
-                onPress={current ? () => onSelect(current) : locate} />
-              <LocationAction label={current ? '아니요, 다른 위치로 설정하기' : '장소·주소 검색'}
-                onPress={() => switchMode('search')} secondary />
-              {__DEV__ && <LocationAction label="좌표 직접 입력 (개발용)"
-                onPress={() => switchMode('coordinates')} secondary />}
-            </>
-          )}
           {mode === 'search' && (
             <LocationAction label={selectedPlace ? `${selectedPlace.name} 근처에서 찾아볼게요` : '추천 위치를 선택해 주세요'}
               disabled={!selectedPlace || !!status}
@@ -285,8 +336,6 @@ const styles = StyleSheet.create({
   back: { width: 48, height: 48, justifyContent: 'center', alignItems: 'flex-start' },
   backIcon: { width: 24, height: 24 },
   title: { color: colors.heading, fontSize: 24, fontWeight: '700', lineHeight: 32 },
-  confirmTitle: { color: colors.heading, fontSize: 30, fontWeight: '600', lineHeight: 39 },
-  titleAccent: { color: '#983307', fontWeight: '800' },
   description: { color: colors.secondary, fontSize: 15, lineHeight: 22 },
   searchField: {
     minHeight: 56, alignItems: 'center', flexDirection: 'row',
@@ -320,7 +369,25 @@ const styles = StyleSheet.create({
     backgroundColor: colors.orange, paddingHorizontal: 16, paddingVertical: 10,
   },
   actionText: { color: '#441805', textAlign: 'center', fontSize: 15, fontWeight: '700', lineHeight: 22 },
-  secondaryAction: { backgroundColor: 'transparent', minHeight: 44 },
-  secondaryActionText: { color: colors.heading },
   dimmed: { opacity: 0.55 },
+});
+
+const confirmStyles = StyleSheet.create({
+  semiBold: { fontFamily: 'Pretendard-SemiBold', fontWeight: 'normal' },
+  bold: { fontFamily: 'Pretendard-Bold', fontWeight: 'normal' },
+  header: { paddingTop: 40, paddingBottom: 24, paddingHorizontal: 24 },
+  back: { width: 24, height: 24, marginBottom: 24 },
+  title: { fontSize: 30, lineHeight: 39, fontWeight: '600', letterSpacing: -0.75, color: '#FF9639', includeFontPadding: false },
+  highlight: { fontWeight: '700', color: '#F86516' },
+  subtitle: { marginTop: 16, fontSize: 15, lineHeight: 22.5, fontWeight: '600', color: '#FF8223', includeFontPadding: false },
+  content: { paddingHorizontal: 24, paddingBottom: 24, gap: 12 },
+  developerAction: { alignSelf: 'flex-start', minHeight: 40, justifyContent: 'center' },
+  footer: { paddingTop: 32, paddingBottom: 24, paddingHorizontal: 24, gap: 12 },
+  primary: {
+    minHeight: 40, borderRadius: 999, justifyContent: 'center', paddingVertical: 8,
+    paddingHorizontal: 16, backgroundColor: '#FF9639',
+  },
+  primaryText: { color: '#FFFFFF', fontSize: 14, lineHeight: 20, fontWeight: '700', textAlign: 'center', includeFontPadding: false },
+  secondary: { minHeight: 37, justifyContent: 'center', paddingVertical: 8 },
+  secondaryText: { color: '#FF8000', fontSize: 14, lineHeight: 21, fontWeight: '600', textAlign: 'center', includeFontPadding: false },
 });

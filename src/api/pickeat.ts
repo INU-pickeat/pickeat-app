@@ -1,0 +1,163 @@
+const apiBaseUrl = process.env.EXPO_PUBLIC_API_BASE_URL;
+
+export const foodCategories = {
+  KOREAN: '한식',
+  JAPANESE: '일식',
+  CHINESE: '중식',
+  WESTERN: '양식',
+  CAFE_DESSERT: '카페·디저트',
+  PUB_BAR: '술집',
+  OTHER: '기타',
+};
+
+export const companions = {
+  SOLO: '혼밥',
+  DATE: '데이트',
+  FAMILY: '가족',
+  CHILDREN: '아이와 함께',
+  GROUP: '모임',
+  DOG: '반려견과 함께',
+};
+
+export type FoodCategory = keyof typeof foodCategories;
+export type Companion = keyof typeof companions;
+type RecommendationInput = {
+  latitude: number;
+  longitude: number;
+  foodCategories: FoodCategory[];
+  companionType: Companion;
+};
+export type Restaurant = {
+  restaurantId: number;
+  name: string;
+  rank: number;
+  distanceMeters: number;
+};
+export type Recommendation = { sessionId: number; items: Restaurant[] };
+type Tokens = { accessToken: string; refreshToken: string };
+
+export class ApiError extends Error {
+  readonly status?: number;
+  readonly code?: string;
+
+  constructor(message: string, status?: number, code?: string) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+function record(value: unknown): Record<string, unknown> {
+  return value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
+}
+
+function isId(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
+}
+
+function isRestaurant(value: unknown): value is Restaurant {
+  const item = record(value);
+  return isId(item.restaurantId) && isId(item.rank) && typeof item.name === 'string' &&
+    typeof item.distanceMeters === 'number' && Number.isFinite(item.distanceMeters);
+}
+
+function readTokens(value: unknown): Tokens {
+  const { accessToken, refreshToken } = record(value);
+  if (typeof accessToken !== 'string' || !accessToken.trim() ||
+      typeof refreshToken !== 'string' || !refreshToken.trim()) {
+    throw new ApiError('인증 응답을 확인할 수 없습니다.', undefined, 'INVALID_TOKENS');
+  }
+  return { accessToken, refreshToken };
+}
+
+export function createPickeatApi(baseUrl = apiBaseUrl, fetcher: typeof fetch = fetch) {
+  let tokens: Tokens | undefined;
+  let refreshing: Promise<Tokens> | undefined;
+
+  async function post(path: string, body: object, accessToken?: string): Promise<unknown> {
+    if (!baseUrl?.trim()) throw new ApiError('개발 서버에 API 주소를 설정해 주세요.');
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 15000);
+    try {
+      const response = await fetcher(`${baseUrl.trim().replace(/\/+$/, '')}/v1${path}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+        },
+        body: JSON.stringify(body),
+        signal: controller.signal,
+      });
+      const data: unknown = await response.json().catch(() => undefined);
+      if (!response.ok) {
+        const { code } = record(data);
+        throw new ApiError('요청에 실패했습니다. 다시 시도해 주세요.', response.status,
+          typeof code === 'string' ? code : undefined);
+      }
+      return data;
+    } catch (error) {
+      if (error instanceof ApiError) throw error;
+      throw new ApiError('서버에 연결할 수 없습니다. 연결을 확인하고 다시 시도해 주세요.');
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  async function refresh(previous: Tokens) {
+    if (!tokens) throw new ApiError('다시 로그인해 주세요.', 401);
+    if (tokens !== previous) return tokens;
+    if (!refreshing) {
+      refreshing = post('/auth/refresh', { refreshToken: previous.refreshToken })
+        .then(readTokens)
+        .then((updated) => (tokens = updated))
+        .catch((error: unknown) => {
+          if (error instanceof ApiError && (error.status === 401 || error.code === 'INVALID_TOKENS')) {
+            tokens = undefined;
+            throw new ApiError('다시 로그인해 주세요.', 401);
+          }
+          throw error;
+        })
+        .finally(() => { refreshing = undefined; });
+    }
+    return refreshing;
+  }
+
+  async function authorizedPost(path: string, body: object) {
+    if (!tokens) throw new ApiError('다시 로그인해 주세요.', 401);
+    const current = refreshing ? await refreshing : tokens;
+    try {
+      return await post(path, body, current.accessToken);
+    } catch (error) {
+      if (!(error instanceof ApiError) || error.status !== 401) throw error;
+      const updated = await refresh(current);
+      try {
+        return await post(path, body, updated.accessToken);
+      } catch (retryError) {
+        if (retryError instanceof ApiError && retryError.status === 401 && tokens === updated) {
+          tokens = undefined;
+        }
+        throw retryError;
+      }
+    }
+  }
+
+  return {
+    async login(email: string, password: string) {
+      tokens = readTokens(await post('/auth/login', { email: email.trim().toLowerCase(), password }));
+    },
+    async recommend(input: RecommendationInput): Promise<Recommendation> {
+      const { sessionId, items } = record(await authorizedPost('/recommendations', input));
+      if (!isId(sessionId) || !Array.isArray(items) || !items.every(isRestaurant)) {
+        throw new ApiError('추천 결과를 확인할 수 없습니다. 다시 시도해 주세요.');
+      }
+      return { sessionId, items: [...items].sort((a, b) => a.rank - b.rank) };
+    },
+    async savePick(recommendationSessionId: number, restaurantId: number) {
+      const data = record(await authorizedPost('/picks', { recommendationSessionId, restaurantId }));
+      if (!isId(data.pickId) || data.restaurantId !== restaurantId || data.status !== 'SELECTED') {
+        throw new ApiError('Pick 저장 응답을 확인할 수 없습니다.');
+      }
+      return data.pickId;
+    },
+  };
+}

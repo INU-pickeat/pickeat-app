@@ -39,6 +39,19 @@ export type Restaurant = {
   dataAttribution?: string | null;
 };
 export type Recommendation = { sessionId: number; items: Restaurant[]; radiusMeters?: number };
+export type RestaurantDetails = {
+  id: number;
+  name: string;
+  category?: string;
+  address?: string;
+  openingHoursText?: string;
+  hours: { day: string; time: string }[];
+  phone?: string;
+  review?: string;
+  reviewError?: string;
+  images: string[];
+};
+export type NavigationLinks = { naverMapUrl?: string; kakaoMapUrl?: string };
 export type Coordinates = { latitude: number; longitude: number };
 export type SelectedLocation = Coordinates & { name: string };
 type SearchPlace = { restaurantId: number; name: string; address: string | null };
@@ -57,6 +70,20 @@ export class ApiError extends Error {
 
 function record(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
+}
+
+function nonempty(value: unknown) {
+  return typeof value === 'string' ? value.trim() || undefined : undefined;
+}
+
+function httpsUrl(value: unknown, base?: string) {
+  if (typeof value !== 'string' || !value.trim()) return undefined;
+  try {
+    const url = new URL(value, base);
+    return url.protocol === 'https:' ? url.href : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 function isId(value: unknown): value is number {
@@ -190,6 +217,40 @@ export function createPickeatApi(baseUrl = apiBaseUrl, fetcher: typeof fetch = f
         throw new ApiError('이 장소의 위치를 확인할 수 없습니다. 다른 장소를 선택해 주세요.');
       }
       return { name, latitude: place.latitude, longitude: place.longitude };
+    },
+    async getRestaurantDetails(id: number): Promise<RestaurantDetails> {
+      const data = record(await request(`/restaurants/${id}`));
+      const name = nonempty(data.name);
+      if (data.id !== id || !name) throw new ApiError('식당 정보를 확인할 수 없어요.');
+      const photo = (url: unknown) => httpsUrl(url, baseUrl);
+      const candidates = Array.isArray(data.imageUrls) ? data.imageUrls : [
+        data.representativeImageUrl || `/api/v1/restaurants/${id}/photo?index=0`,
+        `/api/v1/restaurants/${id}/photo?index=1`, `/api/v1/restaurants/${id}/photo?index=2`,
+      ];
+      const images = [...new Set(candidates.map(photo).filter((url): url is string => !!url))].slice(0, 3);
+      const category = nonempty(data.foodCategory);
+      const hours = Array.isArray(data.hours) ? data.hours.flatMap((value) => {
+        const { day, time } = record(value);
+        return typeof day === 'string' && typeof time === 'string' && time.trim() ? [{ day, time }] : [];
+      }) : [];
+      let review = typeof data.oneLineReview === 'string' ? nonempty(data.oneLineReview) : undefined;
+      let reviewError: string | undefined;
+      if (typeof data.oneLineReview !== 'string') {
+        try {
+          const summary = record(await authorizedRequest(`/restaurants/${id}/review-summary`));
+          if (summary.restaurantId !== id || typeof summary.oneLineReview !== 'string') throw new Error();
+          review = nonempty(summary.oneLineReview);
+        } catch {
+          reviewError = '한줄평을 불러오지 못했어요.';
+        }
+      }
+      return { id, name, category: category ? foodCategories[category as FoodCategory] ?? category : undefined,
+        address: nonempty(data.address), openingHoursText: nonempty(data.openingHoursText),
+        hours, phone: nonempty(data.phoneNumber), review, reviewError, images };
+    },
+    async getNavigationLinks(id: number): Promise<NavigationLinks> {
+      const data = record(await authorizedRequest(`/restaurants/${id}/navigation-links`));
+      return { naverMapUrl: httpsUrl(data.naverMapUrl), kakaoMapUrl: httpsUrl(data.kakaoMapUrl) };
     },
     async recommend(input: RecommendationInput): Promise<Recommendation> {
       const { sessionId, items, radiusMeters } = record(await authorizedRequest('/recommendations', input));

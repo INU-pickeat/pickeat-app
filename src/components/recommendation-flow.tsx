@@ -6,7 +6,7 @@ import { Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 import {
-  ApiError, foodCategories, type Companion, type createPickeatApi, type FoodCategory,
+  ApiError, companions, foodCategories, type Companion, type createPickeatApi, type FoodCategory,
   type PriceRange, type Recommendation, type Restaurant, type SelectedLocation,
 } from '@/api/pickeat';
 import {
@@ -15,12 +15,14 @@ import {
   RestaurantCard, ResultHeading, SituationOptions,
 } from '@/components/recommendation-ui';
 
-type Step = 'situation' | 'category' | 'price' | 'loading' | 'result' | 'complete';
+import { NavigationLinksDialog, RestaurantDetail } from '@/components/restaurant-detail';
+
+type Step = 'situation' | 'category' | 'price' | 'loading' | 'result' | 'detail' | 'complete';
 const allCategories = Object.keys(foodCategories) as FoodCategory[];
 const initialRange = { min: 0, max: 20 };
 
 export function RecommendationFlow({ api, location, onChangeLocation, onSessionExpired }: {
-  api: Pick<ReturnType<typeof createPickeatApi>, 'recommend' | 'savePick'>;
+  api: Pick<ReturnType<typeof createPickeatApi>, 'recommend' | 'savePick' | 'getRestaurantDetails' | 'getNavigationLinks'>;
   location: SelectedLocation;
   onChangeLocation: () => void;
   onSessionExpired: () => void;
@@ -34,6 +36,8 @@ export function RecommendationFlow({ api, location, onChangeLocation, onSessionE
   const [anyPrice, setAnyPrice] = useState(false);
   const [priceSelected, setPriceSelected] = useState(false);
   const [result, setResult] = useState<Recommendation>();
+  const [selected, setSelected] = useState<Restaurant>();
+  const [navigationOpen, setNavigationOpen] = useState(false);
   const [saved, setSaved] = useState<Restaurant>();
   const [savingId, setSavingId] = useState<number>();
   const [conflict, setConflict] = useState(false);
@@ -47,7 +51,9 @@ export function RecommendationFlow({ api, location, onChangeLocation, onSessionE
 
   function back() {
     if (locked.current) return;
-    if (step === 'situation' || step === 'complete') onChangeLocation();
+    if (navigationOpen) setNavigationOpen(false);
+    else if (step === 'detail') changeStep('result');
+    else if (step === 'situation' || step === 'complete') onChangeLocation();
     else if (step === 'category') changeStep('situation');
     else if (step === 'price') changeStep('category');
     else changeStep('price');
@@ -62,6 +68,7 @@ export function RecommendationFlow({ api, location, onChangeLocation, onSessionE
     setPriceSelected(false);
     setResult(undefined);
     setSaved(undefined);
+    setSelected(undefined);
     setConflict(false);
     changeStep('situation');
   }
@@ -94,14 +101,14 @@ export function RecommendationFlow({ api, location, onChangeLocation, onSessionE
     }
   }
 
-  async function save(restaurant: Restaurant) {
+  async function save(restaurant: Restaurant, name: string) {
     if (locked.current || !result || conflict || saved) return;
     locked.current = true;
     setSavingId(restaurant.restaurantId);
     setError('');
     try {
       await api.savePick(result.sessionId, restaurant.restaurantId);
-      setSaved(restaurant);
+      setSaved({ ...restaurant, name });
       changeStep('complete');
     } catch (failure) {
       if (failure instanceof ApiError && failure.code === 'PICK_003') {
@@ -157,9 +164,11 @@ export function RecommendationFlow({ api, location, onChangeLocation, onSessionE
             {step === 'loading' && (
               <RecommendationLoading location={location.name} error={error} onRetry={recommend} onBack={back} />
             )}
-            {step === 'result' && result && (
+            {(step === 'result' || step === 'detail') && result && (
               <>
-                <ScrollView style={styles.scroll} contentInsetAdjustmentBehavior="never">
+                <ScrollView style={styles.scroll} contentInsetAdjustmentBehavior="never"
+                  accessibilityElementsHidden={step === 'detail'}
+                  importantForAccessibility={step === 'detail' ? 'no-hide-descendants' : 'auto'}>
                   <ResultHeading location={location.name} radius={result.radiusMeters} onBack={back} disabled={savingId != null} />
                   <View style={styles.results}>
                     {result.items.length === 0 ? (
@@ -169,18 +178,31 @@ export function RecommendationFlow({ api, location, onChangeLocation, onSessionE
                       </>
                     ) : result.items.map((restaurant) => (
                       <RestaurantCard key={restaurant.restaurantId} restaurant={restaurant}
-                        onSave={() => { void save(restaurant); }} saving={restaurant.restaurantId === savingId}
-                        blocked={savingId != null || conflict} />
+                        onOpen={() => { setSelected(restaurant); changeStep('detail'); }} />
                     ))}
                     <RecommendationAction label="조건 다시 선택하기" onPress={restart} disabled={savingId != null} secondary />
                   </View>
                 </ScrollView>
-                {!!error && <Text accessibilityRole="alert" style={styles.saveNotice}>{error}</Text>}
-                {savingId != null && <Text accessibilityLiveRegion="polite" style={styles.saveNotice}>Pick 저장 중…</Text>}
+                {step === 'detail' && selected && (
+                  <View style={StyleSheet.absoluteFill}>
+                    <RestaurantDetail key={selected.restaurantId} id={selected.restaurantId}
+                      load={api.getRestaurantDetails} companion={companion ? companions[companion] : undefined}
+                      onBack={back} onSave={(name) => { void save(selected, name); }}
+                      saving={savingId != null} blocked={conflict} feedback={error} />
+                  </View>
+                )}
               </>
             )}
             {step === 'complete' && saved && (
-              <PickCompletion name={saved.name} onHome={onChangeLocation} onRestart={restart} />
+              <>
+                <View style={styles.scroll} accessibilityElementsHidden={navigationOpen}
+                  importantForAccessibility={navigationOpen ? 'no-hide-descendants' : 'auto'}>
+                  <PickCompletion name={saved.name} onHome={onChangeLocation} onRestart={restart}
+                    onNavigate={() => setNavigationOpen(true)} />
+                </View>
+                {navigationOpen && <NavigationLinksDialog id={saved.restaurantId}
+                  load={api.getNavigationLinks} onClose={() => setNavigationOpen(false)} />}
+              </>
             )}
           </SafeAreaView>
         </View>
@@ -195,8 +217,4 @@ const styles = StyleSheet.create({
   scroll: { flex: 1 },
   results: { paddingHorizontal: 24, paddingBottom: 28, gap: 16 },
   notice: { textAlign: 'center', color: '#795238', fontSize: 15, lineHeight: 22 },
-  saveNotice: {
-    textAlign: 'center', color: '#795238', fontSize: 15, lineHeight: 22,
-    padding: 12, backgroundColor: recommendationColors.cream,
-  },
 });

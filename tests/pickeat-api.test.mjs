@@ -8,7 +8,7 @@ const session = { sessionId: 11, items: [{ restaurantId: 23, name: '테스트 �
 const firstTokens = { accessToken: 'mock-access', refreshToken: 'mock-refresh' };
 const rotated = { accessToken: 'mock-rotated-access', refreshToken: 'mock-rotated-refresh' };
 
-function fixture(responses) {
+function fixture(responses, store) {
   let index = 0;
   const api = createPickeatApi(base, async (url, init) => {
     const step = responses[index++];
@@ -18,8 +18,9 @@ function fixture(responses) {
     assert.deepEqual(init.body ? JSON.parse(init.body) : undefined, step.body);
     assert.equal(init.headers.Authorization, step.token && `Bearer ${step.token}`);
     if (step.offline) throw new TypeError('mock offline');
+    if (step.status === 204) return new Response(null, { status: 204 });
     return Response.json(step.data, { status: step.status ?? 200 });
-  });
+  }, store);
   return { api, check: () => assert.equal(index, responses.length) };
 }
 
@@ -150,4 +151,60 @@ test('추천 가격은 원화로 전달하고 사진·거리 메타데이터와 
   await api.login(login.body.email, login.body.password);
   assert.deepEqual(await api.recommend(priceInput), { ...session, items: [first, second], radiusMeters: 1000 });
   check();
+});
+
+
+function tokenStore(initialToken) {
+  let token = initialToken;
+  return {
+    read: async () => token,
+    write: async (next) => { token = next; },
+    remove: async () => { token = undefined; },
+  };
+}
+
+const refresh = { path: '/auth/refresh', body: { refreshToken: firstTokens.refreshToken }, data: rotated };
+
+test('로그인 실패는 저장하지 않고 성공 후 재실행하면 갱신 토큰을 교체한다', async () => {
+  const store = tokenStore();
+  const first = fixture([{ ...login, status: 401 }, login], store);
+  await assert.rejects(first.api.login(login.body.email, 'fake-password'), { status: 401 });
+  assert.equal(await store.read(), undefined);
+  await first.api.login(login.body.email, 'fake-password');
+  assert.equal(await store.read(), firstTokens.refreshToken);
+  first.check();
+
+  const reopened = fixture([refresh, { ...recommend, token: rotated.accessToken }], store);
+  assert.equal(await reopened.api.restoreSession(), 'restored');
+  assert.equal(await store.read(), rotated.refreshToken);
+  assert.deepEqual(await reopened.api.recommend(input), session);
+  reopened.check();
+});
+
+test('만료 토큰은 삭제하고 일시적인 연결 실패는 재시도할 수 있다', async () => {
+  const store = tokenStore(firstTokens.refreshToken);
+  const pending = fixture([{ ...refresh, status: 503 }, { ...refresh, status: 401 }], store);
+  await assert.rejects(pending.api.restoreSession(), { status: 503 });
+  assert.equal(await store.read(), firstTokens.refreshToken);
+  assert.equal(await pending.api.restoreSession(), 'expired');
+  assert.equal(await store.read(), undefined);
+  pending.check();
+  const reopened = fixture([], store);
+  assert.equal(await reopened.api.restoreSession(), 'missing');
+  reopened.check();
+});
+
+test('로그아웃 후 재실행하면 서버 연결 여부에 관계없이 로그인 화면 상태를 반환한다', async () => {
+  for (const offline of [false, true]) {
+    const store = tokenStore(firstTokens.refreshToken);
+    const active = fixture([refresh, {
+      path: '/auth/logout', body: { refreshToken: rotated.refreshToken }, status: 204, offline,
+    }], store);
+    assert.equal(await active.api.restoreSession(), 'restored');
+    await active.api.logout();
+    active.check();
+    const reopened = fixture([], store);
+    assert.equal(await reopened.api.restoreSession(), 'missing');
+    reopened.check();
+  }
 });

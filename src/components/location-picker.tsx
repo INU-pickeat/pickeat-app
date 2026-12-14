@@ -62,10 +62,12 @@ async function getCurrentCoordinates() {
   }
 }
 
-export function LocationPicker({ api, onSelect, onBack, onSessionExpired }: {
+export function LocationPicker({ api, onSelect, onBack, onSessionExpired, logoutBusy, logoutError }: {
   api: LocationApi;
   onSelect: (location: SelectedLocation) => void;
   onBack: () => void;
+  logoutBusy?: boolean;
+  logoutError?: string;
   onSessionExpired: () => void;
 }) {
   const [fontsLoaded] = useFonts(confirmationFonts);
@@ -167,7 +169,8 @@ export function LocationPicker({ api, onSelect, onBack, onSessionExpired }: {
 
   if (mode === 'choose') {
     const close = () => {
-      operation.current++;
+      if (logoutBusy) return;
+      switchMode('choose');
       onBack();
     };
     return (
@@ -178,10 +181,15 @@ export function LocationPicker({ api, onSelect, onBack, onSessionExpired }: {
             <View style={styles.frame}>
               <ScrollView style={styles.scroll} contentInsetAdjustmentBehavior="never">
                 <View style={confirmStyles.header}>
-                  <Pressable accessibilityRole="button" accessibilityLabel="뒤로가기" hitSlop={10}
-                    onPress={close} style={confirmStyles.back}>
-                    <Image source={backIcon} style={styles.backIcon} contentFit="contain" accessible={false} />
-                  </Pressable>
+                  <View style={confirmStyles.headerActions}>
+                    <Pressable accessibilityRole="button" accessibilityLabel="뒤로가기" hitSlop={10}
+                      disabled={logoutBusy} onPress={close} style={confirmStyles.back}>
+                      <Image source={backIcon} style={styles.backIcon} contentFit="contain" accessible={false} />
+                    </Pressable>
+                    <Pressable accessibilityRole="button" hitSlop={8} disabled={logoutBusy || !!status} onPress={close}>
+                      <Text style={confirmStyles.secondaryText}>{logoutBusy ? '로그아웃 중…' : '로그아웃'}</Text>
+                    </Pressable>
+                  </View>
                   <Text accessibilityRole="header" style={[confirmStyles.title, fontsLoaded && confirmStyles.semiBold]}>
                     지금 <Text style={[confirmStyles.highlight, fontsLoaded && confirmStyles.bold]}>
                       {current ? '현재 위치' : '어디에'}
@@ -207,9 +215,9 @@ export function LocationPicker({ api, onSelect, onBack, onSessionExpired }: {
                       <Text accessibilityLiveRegion="polite" style={styles.notice}>{status}</Text>
                     </View>
                   )}
-                  {!!error && <Text accessibilityRole="alert" style={styles.notice}>{error}</Text>}
+                  {!!(error || logoutError) && <Text accessibilityRole="alert" style={styles.notice}>{error || logoutError}</Text>}
                   {__DEV__ && (
-                    <Pressable accessibilityRole="button" onPress={() => switchMode('coordinates')}
+                    <Pressable accessibilityRole="button" disabled={logoutBusy} onPress={() => switchMode('coordinates')}
                       style={confirmStyles.developerAction}>
                       <Text style={styles.description}>좌표 직접 입력 (개발용)</Text>
                     </Pressable>
@@ -217,14 +225,14 @@ export function LocationPicker({ api, onSelect, onBack, onSessionExpired }: {
                 </View>
               </ScrollView>
               <View style={confirmStyles.footer}>
-                <Pressable accessibilityRole="button" accessibilityState={{ disabled: !!status }}
-                  disabled={!!status} hitSlop={4} onPress={current ? () => onSelect(current) : locate}
-                  style={({ pressed }) => [confirmStyles.primary, (pressed || status) && styles.dimmed]}>
+                <Pressable accessibilityRole="button" accessibilityState={{ disabled: !!status || logoutBusy }}
+                  disabled={!!status || logoutBusy} hitSlop={4} onPress={current ? () => onSelect(current) : locate}
+                  style={({ pressed }) => [confirmStyles.primary, (pressed || status || logoutBusy) && styles.dimmed]}>
                   <Text style={[confirmStyles.primaryText, fontsLoaded && confirmStyles.bold]}>
                     {current ? '네, 맞아요' : '현재 위치 사용'}
                   </Text>
                 </Pressable>
-                <Pressable accessibilityRole="button" hitSlop={4} onPress={() => switchMode('search')}
+                <Pressable accessibilityRole="button" hitSlop={4} disabled={logoutBusy} onPress={() => switchMode('search')}
                   style={({ pressed }) => [confirmStyles.secondary, pressed && styles.dimmed]}>
                   <Text style={[confirmStyles.secondaryText, fontsLoaded && confirmStyles.semiBold]}>
                     {current ? '아니요, 다른 위치로 설정하기' : '장소·주소 검색'}
@@ -374,7 +382,8 @@ const confirmStyles = StyleSheet.create({
   semiBold: { fontFamily: 'Pretendard-SemiBold', fontWeight: 'normal' },
   bold: { fontFamily: 'Pretendard-Bold', fontWeight: 'normal' },
   header: { paddingTop: 40, paddingBottom: 24, paddingHorizontal: 24 },
-  back: { width: 24, height: 24, marginBottom: 24 },
+  headerActions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 24 },
+  back: { width: 24, height: 24 },
   title: { fontSize: 30, lineHeight: 39, fontWeight: '600', letterSpacing: -0.75, color: '#FF9639', includeFontPadding: false },
   highlight: { fontWeight: '700', color: '#F86516' },
   subtitle: { marginTop: 16, fontSize: 15, lineHeight: 22.5, fontWeight: '600', color: '#FF8223', includeFontPadding: false },

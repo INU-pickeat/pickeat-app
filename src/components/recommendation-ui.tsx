@@ -277,24 +277,20 @@ function photoSource(url?: string | null) {
   }
 }
 
-export function RestaurantCard({ restaurant, onSave, blocked, saving }: {
-  restaurant: Restaurant; onSave: () => void; blocked: boolean; saving: boolean;
+export function RestaurantCard({ restaurant, onOpen }: {
+  restaurant: Restaurant; onOpen: () => void;
 }) {
   const source = photoSource(restaurant.representativeImageUrl);
   const [failedImage, setFailedImage] = useState<string>();
   const image = source && source !== failedImage ? source : undefined;
   return (
-    <View style={styles.restaurantCard}>
+    <Pressable accessibilityRole="button" accessibilityLabel={`${restaurant.name} 상세보기`}
+      onPress={onOpen} style={styles.restaurantCard}>
       <Image source={image ?? fallback} recyclingKey={image ?? 'fallback'} contentFit="cover"
         style={StyleSheet.absoluteFill} onError={() => setFailedImage(source)} accessible={false} />
       <Image source={shade} style={StyleSheet.absoluteFill} contentFit="fill" accessible={false} />
       <View style={styles.rank}><Text style={styles.rankText}>{restaurant.rank}</Text></View>
-      <Pressable accessibilityRole="button" accessibilityLabel={`${restaurant.name} Pick 저장`}
-        accessibilityState={{ disabled: blocked, busy: saving }} disabled={blocked}
-        onPress={onSave} style={[styles.save, blocked && !saving && styles.dimmed]}>
-        <Text style={styles.saveText}>{saving ? '저장 중…' : 'Pick 저장'}</Text>
-      </Pressable>
-      <View style={styles.restaurantDetails}>
+       <View style={styles.restaurantDetails}>
         <Text style={styles.restaurantName}>{restaurant.name}</Text>
         <View style={styles.restaurantMeta}>
           <Text style={styles.metaText}>{restaurant.foodCategory ? foodCategories[restaurant.foodCategory] : ''}</Text>
@@ -302,7 +298,7 @@ export function RestaurantCard({ restaurant, onSave, blocked, saving }: {
         </View>
         {!!restaurant.dataAttribution && <Text style={styles.attribution}>{restaurant.dataAttribution}</Text>}
       </View>
-    </View>
+    </Pressable>
   );
 }
 
@@ -329,7 +325,9 @@ export function RecommendationLoading({ location, error, onRetry, onBack }: {
   );
 }
 
-export function PickCompletion({ name, onRestart, onHome }: { name: string; onRestart: () => void; onHome: () => void }) {
+export function PickCompletion({ name, onRestart, onHome, onNavigate }: {
+  name: string; onRestart: () => void; onHome: () => void; onNavigate: () => void;
+}) {
   const { height } = useWindowDimensions();
   return (
     <ScrollView style={styles.flex} contentContainerStyle={[styles.complete, { paddingVertical: height * 0.12 }]}>
@@ -340,7 +338,10 @@ export function PickCompletion({ name, onRestart, onHome }: { name: string; onRe
         <Image source={completeCharacter} style={[styles.completeCharacter, { marginTop: height * 0.06 }]}
           contentFit="contain" accessible={false} />
       </View>
-      <View style={styles.completeFooter}><RecommendationAction label="새 추천 받기" onPress={onRestart} /></View>
+      <View style={styles.completeFooter}>
+        <RecommendationAction label="길안내" onPress={onNavigate} />
+        <RecommendationAction label="새 추천 받기" onPress={onRestart} secondary />
+      </View>
     </ScrollView>
   );
 }
@@ -409,9 +410,6 @@ const styles = StyleSheet.create({
   rank: { position: 'absolute', top: 20, left: 20, width: 28, height: 28, borderRadius: 14,
     backgroundColor: accent, justifyContent: 'center', alignItems: 'center' },
   rankText: { ...bold, fontSize: 14, color: '#FFF' },
-  save: { position: 'absolute', top: 14, right: 16, minHeight: 40, borderRadius: 999, backgroundColor: cream,
-    justifyContent: 'center', paddingHorizontal: 13 },
-  saveText: { ...semibold, color: '#434343', fontSize: 12 },
   restaurantDetails: { gap: 4 },
   restaurantName: { ...bold, fontSize: 18, color: cream },
   restaurantMeta: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 6 },
@@ -427,5 +425,5 @@ const styles = StyleSheet.create({
   completeTitle: { ...bold, color: accent, fontSize: 28, lineHeight: 37, textAlign: 'center' },
   completeName: { ...semibold, color: accent, fontSize: 16, lineHeight: 24, textAlign: 'center', marginTop: 20 },
   completeCharacter: { width: 128, aspectRatio: 384 / 510 },
-  completeFooter: { marginTop: 'auto', paddingTop: 40 },
+  completeFooter: { marginTop: 'auto', paddingTop: 40, gap: 12 },
 });

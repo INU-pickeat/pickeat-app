@@ -104,6 +104,36 @@ test('탐색 스팟 검색은 일치하는 장소를 중복 없이 반환하고 
   check();
 });
 
+test('상세·길안내·Pick 요청이 선택한 식당과 추천 세션을 유지한다', async () => {
+  const photo = 'https://pickeat.test/api/v1/restaurants/23/photo';
+  const { api, check } = fixture([
+    login,
+    recommend,
+    { path: '/restaurants/23', data: { id: 23, name: '테스트 식당', foodCategory: 'KOREAN',
+      phoneNumber: '02-000-0000', openingHoursText: '매일 11:00', imageUrls: [photo, photo],
+      oneLineReview: '후기가 없습니다.' } },
+    { path: '/picks', body: { recommendationSessionId: 11, restaurantId: 23 }, status: 201,
+      token: firstTokens.accessToken, data: { pickId: 31, restaurantId: 23, status: 'SELECTED' } },
+    { path: '/restaurants/23/navigation-links', token: firstTokens.accessToken,
+      data: { naverMapUrl: 'https://map.naver.com/p/', kakaoMapUrl: 'http://map.kakao.com/' } },
+    { path: '/restaurants/23/navigation-links', token: firstTokens.accessToken, data: {} },
+    { path: '/restaurants/23', data: { id: 24, name: '다른 식당' } },
+  ]);
+  await api.login(login.body.email, login.body.password);
+  const recommendation = await api.recommend(input);
+  const details = await api.getRestaurantDetails(recommendation.items[0].restaurantId);
+  assert.deepEqual(details.images, [photo]);
+  assert.equal(details.phone, '02-000-0000');
+  assert.equal(details.openingHoursText, '매일 11:00');
+  assert.equal(await api.savePick(recommendation.sessionId, details.id), 31);
+  assert.deepEqual(await api.getNavigationLinks(details.id), {
+    naverMapUrl: 'https://map.naver.com/p/', kakaoMapUrl: undefined,
+  });
+  assert.deepEqual(await api.getNavigationLinks(details.id), { naverMapUrl: undefined, kakaoMapUrl: undefined });
+  await assert.rejects(api.getRestaurantDetails(23), /식당 정보를 확인/);
+  check();
+});
+
 test('추천 가격은 원화로 전달하고 사진·거리 메타데이터와 서버 추천 반경을 유지', async () => {
   const priceInput = { ...input, priceRange: { min: 20000, max: 120000 } };
   const first = {

@@ -9,15 +9,29 @@ const tabs = [
 
 type Tab = (typeof tabs)[number]['id'];
 
-export function BottomNav({ active, onHome, onRecent, onProfile }: {
-  active: Tab; onHome: () => void; onRecent: () => void; onProfile: () => void;
+export function BottomNav({
+  active,
+  onHome,
+  onRecent,
+  onProfile,
+}: {
+  active: Tab;
+  onHome: () => void;
+  onRecent: () => void;
+  onProfile: () => void;
 }) {
   const actions = { home: onHome, recent: onRecent, profile: onProfile };
   return (
     <View accessibilityRole="tablist" accessibilityLabel="하단 메뉴" style={styles.nav}>
       {tabs.map(({ id, label, icon }) => (
-        <Pressable key={id} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected: id === active }}
-          onPress={actions[id]} style={[styles.tab, id === active && styles.active]}>
+        <Pressable
+          key={id}
+          accessibilityRole="tab"
+          accessibilityLabel={label}
+          accessibilityState={{ selected: id === active }}
+          onPress={actions[id]}
+          style={[styles.tab, id === active && styles.active]}
+        >
           <Image source={icon} style={styles.icon} contentFit="contain" accessible={false} />
         </Pressable>
       ))}
@@ -26,8 +40,19 @@ export function BottomNav({ active, onHome, onRecent, onProfile }: {
 }
 
 const styles = StyleSheet.create({
-  nav: { position: 'absolute', bottom: 32, alignSelf: 'center', width: '89%', maxWidth: 343,
-    height: 53, backgroundColor: '#FFECCDE6', borderRadius: 999, flexDirection: 'row', paddingHorizontal: 7, alignItems: 'center' },
+  nav: {
+    position: 'absolute',
+    bottom: 32,
+    alignSelf: 'center',
+    width: '89%',
+    maxWidth: 343,
+    height: 53,
+    backgroundColor: '#FFECCDE6',
+    borderRadius: 999,
+    flexDirection: 'row',
+    paddingHorizontal: 7,
+    alignItems: 'center',
+  },
   tab: { flex: 1, height: 41, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
   active: { backgroundColor: '#FED4B3' },
   icon: { width: 24, height: 24 },

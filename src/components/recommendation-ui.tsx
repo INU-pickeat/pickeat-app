@@ -44,49 +44,66 @@ const foods: { value: FoodCategory; label: string; icon: ImageSource }[] = [
   { value: 'OTHER', label: '기타', icon: require('@/assets/images/recommendation/etc.svg') },
 ];
 
-export function RecommendationAction({ label, onPress, disabled, secondary, accessibilityLabel }: {
-  label: string; onPress: () => void; disabled?: boolean; secondary?: boolean; accessibilityLabel?: string;
+export function RecommendationAction({
+  label,
+  onPress,
+  disabled,
+  secondary,
+  accessibilityLabel,
+}: {
+  label: string;
+  onPress: () => void;
+  disabled?: boolean;
+  secondary?: boolean;
+  accessibilityLabel?: string;
 }) {
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel}
-      accessibilityState={{ disabled }} disabled={disabled} onPress={onPress}
-      style={({ pressed }) => [styles.action, secondary && styles.secondary, (pressed || disabled) && styles.dimmed]}>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [styles.action, secondary && styles.secondary, (pressed || disabled) && styles.dimmed]}
+    >
       <Text style={[styles.actionLabel, secondary && styles.secondaryLabel]}>{label}</Text>
     </Pressable>
   );
 }
 
-export function RecommendationBack({ onPress, disabled, isHome }: {
-  onPress: () => void; disabled?: boolean; isHome?: boolean;
-}) {
+export function RecommendationBack({ onPress, disabled, isHome }: { onPress: () => void; disabled?: boolean; isHome?: boolean }) {
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={isHome ? '홈으로 이동' : '뒤로가기'}
-      disabled={disabled} onPress={onPress} hitSlop={10} style={styles.back}>
-      <Image source={isHome ? home : back} style={isHome ? styles.homeIcon : styles.backIcon}
-        contentFit="contain" accessible={false} />
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={isHome ? '홈으로 이동' : '뒤로가기'}
+      disabled={disabled}
+      onPress={onPress}
+      hitSlop={10}
+      style={styles.back}
+    >
+      <Image source={isHome ? home : back} style={isHome ? styles.homeIcon : styles.backIcon} contentFit="contain" accessible={false} />
     </Pressable>
   );
 }
 
-function ConditionHeader({ title, subtitle, variant }: {
-  title: string; subtitle: string; variant?: 'category' | 'price';
-}) {
+function ConditionHeader({ title, subtitle, variant }: { title: string; subtitle: string; variant?: 'category' | 'price' }) {
   return (
     <View style={[styles.header, variant === 'price' && styles.priceHeader]}>
-      <Text accessibilityRole="header" style={[styles.title, variant === 'price' && styles.priceTitle]}>{title}</Text>
+      <Text accessibilityRole="header" style={[styles.title, variant === 'price' && styles.priceTitle]}>
+        {title}
+      </Text>
       <Text style={[styles.subtitle, variant === 'category' && styles.categorySubtitle]}>{subtitle}</Text>
     </View>
   );
 }
 
-export function ConditionStep({ children, footer, onBack }: {
-  children: ReactNode; footer: ReactNode; onBack: () => void;
-}) {
+export function ConditionStep({ children, footer, onBack }: { children: ReactNode; footer: ReactNode; onBack: () => void }) {
   return (
     <>
-      <ScrollView style={styles.flex} contentContainerStyle={styles.stepContent}
-        contentInsetAdjustmentBehavior="never">
-        <View style={styles.stepBack}><RecommendationBack onPress={onBack} /></View>
+      <ScrollView style={styles.flex} contentContainerStyle={styles.stepContent} contentInsetAdjustmentBehavior="never">
+        <View style={styles.stepBack}>
+          <RecommendationBack onPress={onBack} />
+        </View>
         {children}
       </ScrollView>
       <View style={styles.stepFooter}>{footer}</View>
@@ -94,9 +111,7 @@ export function ConditionStep({ children, footer, onBack }: {
   );
 }
 
-export function SituationOptions({ value, onChange }: {
-  value?: Companion; onChange: (value: Companion) => void;
-}) {
+export function SituationOptions({ value, onChange }: { value?: Companion; onChange: (value: Companion) => void }) {
   return (
     <>
       <ConditionHeader title="어떤 상황인가요?" subtitle="현재 상황을 선택해주세요." />
@@ -104,11 +119,20 @@ export function SituationOptions({ value, onChange }: {
         {situations.map((option) => {
           const selected = option.value === value;
           return (
-            <Pressable key={option.value} accessibilityRole="radio" aria-checked={selected}
-              accessibilityLabel={option.label} onPress={() => onChange(option.value)}
-              style={[styles.situation, selected && styles.selectedSituation]}>
-              <Image source={option.icon} contentFit="contain" accessible={false}
-                style={[styles.situationIcon, selected && styles.enlargedIcon]} />
+            <Pressable
+              key={option.value}
+              accessibilityRole="radio"
+              aria-checked={selected}
+              accessibilityLabel={option.label}
+              onPress={() => onChange(option.value)}
+              style={[styles.situation, selected && styles.selectedSituation]}
+            >
+              <Image
+                source={option.icon}
+                contentFit="contain"
+                accessible={false}
+                style={[styles.situationIcon, selected && styles.enlargedIcon]}
+              />
               <Text style={[styles.situationText, selected && styles.selectedText]}>{option.label}</Text>
             </Pressable>
           );
@@ -118,9 +142,7 @@ export function SituationOptions({ value, onChange }: {
   );
 }
 
-export function CategoryOptions({ value, onChange }: {
-  value: FoodCategory; onChange: (value: FoodCategory) => void;
-}) {
+export function CategoryOptions({ value, onChange }: { value: FoodCategory; onChange: (value: FoodCategory) => void }) {
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const index = foods.findIndex((food) => food.value === value);
   const { width, height } = useWindowDimensions();
@@ -129,24 +151,41 @@ export function CategoryOptions({ value, onChange }: {
     <>
       <ConditionHeader title="선호하는 음식 종류는?" subtitle="선호하는 카테고리를 선택해주세요." variant="category" />
       <View style={styles.carousel}>
-        <ScrollView ref={scroll} horizontal directionalLockEnabled showsHorizontalScrollIndicator={false}
-          snapToInterval={248} decelerationRate="fast" contentOffset={{ x: index * 248, y: 0 }}
+        <ScrollView
+          ref={scroll}
+          horizontal
+          directionalLockEnabled
+          showsHorizontalScrollIndicator={false}
+          snapToInterval={248}
+          decelerationRate="fast"
+          contentOffset={{ x: index * 248, y: 0 }}
           contentContainerStyle={[styles.carouselContent, { paddingHorizontal: padding }]}
           onMomentumScrollEnd={({ nativeEvent }) => {
             const position = Math.round(nativeEvent.contentOffset.x / 248);
             const next = foods[Math.max(0, Math.min(foods.length - 1, position))];
             onChange(next.value);
-          }}>
+          }}
+        >
           {foods.map((food, position) => {
             const selected = food.value === value;
             return (
-              <Pressable key={food.value} accessibilityRole="radio" aria-checked={selected}
+              <Pressable
+                key={food.value}
+                accessibilityRole="radio"
+                aria-checked={selected}
                 accessibilityLabel={food.label}
-                onPress={() => { onChange(food.value); scroll.current?.scrollTo({ x: position * 248, animated: true }); }}
-                style={[styles.foodCard, { height: Math.min(314, Math.max(224, height - 380)) },
-                  selected && styles.selectedFood]}>
-                <Image source={food.icon} style={[styles.foodIcon, selected && styles.enlargedIcon]}
-                  contentFit="contain" accessible={false} />
+                onPress={() => {
+                  onChange(food.value);
+                  scroll.current?.scrollTo({ x: position * 248, animated: true });
+                }}
+                style={[styles.foodCard, { height: Math.min(314, Math.max(224, height - 380)) }, selected && styles.selectedFood]}
+              >
+                <Image
+                  source={food.icon}
+                  style={[styles.foodIcon, selected && styles.enlargedIcon]}
+                  contentFit="contain"
+                  accessible={false}
+                />
                 <Text style={styles.foodText}>{food.label}</Text>
               </Pressable>
             );
@@ -169,30 +208,38 @@ export function AnyCategory({ checked, onPress }: { checked: boolean; onPress: (
 }
 
 const priceOptions = Array.from({ length: 21 }, (_, index) => index);
-const priceLabel = (value: number) => value ? `${value}만원` : '0원';
+const priceLabel = (value: number) => (value ? `${value}만원` : '0원');
 
-export function PriceOptions({ range, any, onRange, onAny }: {
-  range: PriceRange; any: boolean; onRange: (value: PriceRange) => void; onAny: () => void;
+export function PriceOptions({
+  range,
+  any,
+  onRange,
+  onAny,
+}: {
+  range: PriceRange;
+  any: boolean;
+  onRange: (value: PriceRange) => void;
+  onAny: () => void;
 }) {
   const [editing, setEditing] = useState<'min' | 'max'>();
   const [trackWidth, setTrackWidth] = useState(0);
   const handle = useRef<'min' | 'max' | undefined>(undefined);
 
   function setPrice(bound: 'min' | 'max', value: number) {
-    onRange(bound === 'min' ? { ...range, min: Math.min(value, range.max) }
-      : { ...range, max: Math.max(value, range.min) });
+    onRange(bound === 'min' ? { ...range, min: Math.min(value, range.max) } : { ...range, max: Math.max(value, range.min) });
   }
 
   function trackPrice(x: number) {
-    return Math.min(20, Math.max(0, Math.round(x * 20 / Math.max(1, trackWidth))));
+    return Math.min(20, Math.max(0, Math.round((x * 20) / Math.max(1, trackWidth))));
   }
 
   return (
     <>
-      <ConditionHeader title="1인당 원하는 가격대를 선택해주세요."
-        subtitle="한 끼에 생각하고 있는 예산을 알려주세요." variant="price" />
+      <ConditionHeader title="1인당 원하는 가격대를 선택해주세요." subtitle="한 끼에 생각하고 있는 예산을 알려주세요." variant="price" />
       <View style={[styles.priceArea, any && styles.dimmed]}>
-        <View style={styles.trackTouch} onLayout={({ nativeEvent }) => setTrackWidth(nativeEvent.layout.width)}
+        <View
+          style={styles.trackTouch}
+          onLayout={({ nativeEvent }) => setTrackWidth(nativeEvent.layout.width)}
           onStartShouldSetResponder={() => !any}
           onResponderGrant={({ nativeEvent }) => {
             const value = trackPrice(nativeEvent.locationX);
@@ -207,7 +254,8 @@ export function PriceOptions({ range, any, onRange, onAny }: {
             const value = trackPrice(nativeEvent.locationX);
             if (!handle.current && value !== range.min) handle.current = value < range.min ? 'min' : 'max';
             if (handle.current) setPrice(handle.current, value);
-          }}>
+          }}
+        >
           <View pointerEvents="none" style={styles.track}>
             <View style={[styles.trackFill, { left: `${range.min * 5}%`, right: `${100 - range.max * 5}%` }]} />
             {[range.min, range.max].map((value, index) => (
@@ -222,29 +270,50 @@ export function PriceOptions({ range, any, onRange, onAny }: {
         </View>
         <View style={styles.priceSelect}>
           {(['min', 'max'] as const).map((bound) => (
-            <Pressable key={bound} accessibilityRole="button"
+            <Pressable
+              key={bound}
+              accessibilityRole="button"
               accessibilityLabel={bound === 'min' ? '최소 금액 선택' : '최대 금액 선택'}
               accessibilityValue={{ text: priceLabel(range[bound]) }}
-              onPress={() => setEditing(editing === bound ? undefined : bound)} style={styles.priceBound}>
+              onPress={() => setEditing(editing === bound ? undefined : bound)}
+              style={styles.priceBound}
+            >
               <Text style={styles.priceSelection}>{priceLabel(range[bound])} ⌄</Text>
             </Pressable>
           ))}
-          <Text pointerEvents="none" style={styles.priceTilde}>~</Text>
+          <Text pointerEvents="none" style={styles.priceTilde}>
+            ~
+          </Text>
         </View>
         {!!editing && (
           <View style={styles.priceChoices}>
-            {priceOptions.filter((value) => editing === 'min' ? value <= range.max : value >= range.min).map((value) => (
-              <Pressable key={value} accessibilityRole="button" style={styles.choice}
-                onPress={() => { setPrice(editing, value); setEditing(undefined); }}>
-                <Text style={styles.checkboxText}>{priceLabel(value)}</Text>
-              </Pressable>
-            ))}
+            {priceOptions
+              .filter((value) => (editing === 'min' ? value <= range.max : value >= range.min))
+              .map((value) => (
+                <Pressable
+                  key={value}
+                  accessibilityRole="button"
+                  style={styles.choice}
+                  onPress={() => {
+                    setPrice(editing, value);
+                    setEditing(undefined);
+                  }}
+                >
+                  <Text style={styles.checkboxText}>{priceLabel(value)}</Text>
+                </Pressable>
+              ))}
           </View>
         )}
       </View>
-      <Pressable accessibilityRole="checkbox" aria-checked={any}
-        onPress={() => { setEditing(undefined); onAny(); }}
-        style={[styles.anyPrice, any && styles.anyPriceActive]}>
+      <Pressable
+        accessibilityRole="checkbox"
+        aria-checked={any}
+        onPress={() => {
+          setEditing(undefined);
+          onAny();
+        }}
+        style={[styles.anyPrice, any && styles.anyPriceActive]}
+      >
         <Text style={[styles.checkboxText, any && styles.actionLabel]}>가격대는 상관없어요</Text>
       </Pressable>
     </>
@@ -255,13 +324,24 @@ function distanceLabel(meters: number) {
   return meters < 1000 ? `${Math.round(meters)}m` : `${Number((meters / 1000).toFixed(1))}km`;
 }
 
-export function ResultHeading({ location, radius, onBack, disabled }: {
-  location: string; radius?: number; onBack: () => void; disabled?: boolean;
+export function ResultHeading({
+  location,
+  radius,
+  onBack,
+  disabled,
+}: {
+  location: string;
+  radius?: number;
+  onBack: () => void;
+  disabled?: boolean;
 }) {
   return (
     <View style={styles.resultHeader}>
       <RecommendationBack onPress={onBack} disabled={disabled} />
-      <Text accessibilityRole="header" style={styles.resultTitle}>{'픽잇님의 선택\n'}{location} 추천 맛집</Text>
+      <Text accessibilityRole="header" style={styles.resultTitle}>
+        {'픽잇님의 선택\n'}
+        {location} 추천 맛집
+      </Text>
       {radius != null && <Text style={styles.radius}>{distanceLabel(radius)} 기준</Text>}
     </View>
   );
@@ -277,20 +357,25 @@ function photoSource(url?: string | null) {
   }
 }
 
-export function RestaurantCard({ restaurant, onOpen }: {
-  restaurant: Restaurant; onOpen: () => void;
-}) {
+export function RestaurantCard({ restaurant, onOpen }: { restaurant: Restaurant; onOpen: () => void }) {
   const source = photoSource(restaurant.representativeImageUrl);
   const [failedImage, setFailedImage] = useState<string>();
   const image = source && source !== failedImage ? source : undefined;
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`${restaurant.name} 상세보기`}
-      onPress={onOpen} style={styles.restaurantCard}>
-      <Image source={image ?? fallback} recyclingKey={image ?? 'fallback'} contentFit="cover"
-        style={StyleSheet.absoluteFill} onError={() => setFailedImage(source)} accessible={false} />
+    <Pressable accessibilityRole="button" accessibilityLabel={`${restaurant.name} 상세보기`} onPress={onOpen} style={styles.restaurantCard}>
+      <Image
+        source={image ?? fallback}
+        recyclingKey={image ?? 'fallback'}
+        contentFit="cover"
+        style={StyleSheet.absoluteFill}
+        onError={() => setFailedImage(source)}
+        accessible={false}
+      />
       <Image source={shade} style={StyleSheet.absoluteFill} contentFit="fill" accessible={false} />
-      <View style={styles.rank}><Text style={styles.rankText}>{restaurant.rank}</Text></View>
-       <View style={styles.restaurantDetails}>
+      <View style={styles.rank}>
+        <Text style={styles.rankText}>{restaurant.rank}</Text>
+      </View>
+      <View style={styles.restaurantDetails}>
         <Text style={styles.restaurantName}>{restaurant.name}</Text>
         <View style={styles.restaurantMeta}>
           <Text style={styles.metaText}>{restaurant.foodCategory ? foodCategories[restaurant.foodCategory] : ''}</Text>
@@ -302,41 +387,72 @@ export function RestaurantCard({ restaurant, onOpen }: {
   );
 }
 
-export function RecommendationLoading({ location, error, onRetry, onBack }: {
-  location: string; error: string; onRetry: () => void; onBack: () => void;
+export function RecommendationLoading({
+  location,
+  error,
+  onRetry,
+  onBack,
+}: {
+  location: string;
+  error: string;
+  onRetry: () => void;
+  onBack: () => void;
 }) {
   return (
     <ScrollView style={styles.flex} contentContainerStyle={styles.loading}>
-      <Text accessibilityRole="header" style={styles.title}>{'픽잇님을 위한\n'}{location} 최적의 맛집 선택 중!</Text>
+      <Text accessibilityRole="header" style={styles.title}>
+        {'픽잇님을 위한\n'}
+        {location} 최적의 맛집 선택 중!
+      </Text>
       <Image source={loadingCharacter} style={styles.loadingCharacter} contentFit="contain" accessible={false} />
       {error ? (
         <View style={styles.feedback}>
-          <Text accessibilityRole="alert" style={styles.description}>{error}</Text>
+          <Text accessibilityRole="alert" style={styles.description}>
+            {error}
+          </Text>
           <RecommendationAction label="다시 시도" onPress={onRetry} />
           <RecommendationAction label="조건 다시 선택하기" onPress={onBack} secondary />
         </View>
       ) : (
         <View style={styles.feedback}>
           <ActivityIndicator color={accent} />
-          <Text accessibilityLiveRegion="polite" style={styles.description}>맛집을 찾고 있어요.</Text>
+          <Text accessibilityLiveRegion="polite" style={styles.description}>
+            맛집을 찾고 있어요.
+          </Text>
         </View>
       )}
     </ScrollView>
   );
 }
 
-export function PickCompletion({ name, onRestart, onHome, onNavigate }: {
-  name: string; onRestart: () => void; onHome: () => void; onNavigate: () => void;
+export function PickCompletion({
+  name,
+  onRestart,
+  onHome,
+  onNavigate,
+}: {
+  name: string;
+  onRestart: () => void;
+  onHome: () => void;
+  onNavigate: () => void;
 }) {
   const { height } = useWindowDimensions();
   return (
     <ScrollView style={styles.flex} contentContainerStyle={[styles.complete, { paddingVertical: height * 0.12 }]}>
-      <View style={styles.completeBack}><RecommendationBack onPress={onHome} isHome /></View>
+      <View style={styles.completeBack}>
+        <RecommendationBack onPress={onHome} isHome />
+      </View>
       <View style={[styles.completeHeading, { marginTop: height * 0.07 }]}>
-        <Text accessibilityRole="header" style={styles.completeTitle}>오늘의 Pick 저장 완료!</Text>
+        <Text accessibilityRole="header" style={styles.completeTitle}>
+          오늘의 Pick 저장 완료!
+        </Text>
         <Text style={styles.completeName}>{name}</Text>
-        <Image source={completeCharacter} style={[styles.completeCharacter, { marginTop: height * 0.06 }]}
-          contentFit="contain" accessible={false} />
+        <Image
+          source={completeCharacter}
+          style={[styles.completeCharacter, { marginTop: height * 0.06 }]}
+          contentFit="contain"
+          accessible={false}
+        />
       </View>
       <View style={styles.completeFooter}>
         <RecommendationAction label="길안내" onPress={onNavigate} />
@@ -360,15 +476,38 @@ const styles = StyleSheet.create({
   categorySubtitle: { fontSize: 14, lineHeight: 21 },
   priceHeader: { marginTop: 24, paddingHorizontal: 20 },
   priceTitle: { fontSize: 22, lineHeight: 30 },
-  action: { backgroundColor: orange, minHeight: 40, justifyContent: 'center', paddingVertical: 8, paddingHorizontal: 16, borderRadius: 999 },
+  action: {
+    backgroundColor: orange,
+    minHeight: 40,
+    justifyContent: 'center',
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    borderRadius: 999,
+  },
   actionLabel: { ...bold, fontSize: 14, lineHeight: 21, color: '#481A05', textAlign: 'center' },
   secondary: { backgroundColor: pale },
   secondaryLabel: { color: '#A5410B' },
   dimmed: { opacity: 0.5 },
-  situations: { flexGrow: 1, justifyContent: 'center', flexDirection: 'row', flexWrap: 'wrap',
-    alignContent: 'center', columnGap: 16, rowGap: 20, paddingHorizontal: 24, paddingVertical: 8 },
-  situation: { width: '47%', aspectRatio: 1.5, borderRadius: 16, backgroundColor: pale,
-    alignItems: 'center', justifyContent: 'center', gap: 2 },
+  situations: {
+    flexGrow: 1,
+    justifyContent: 'center',
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignContent: 'center',
+    columnGap: 16,
+    rowGap: 20,
+    paddingHorizontal: 24,
+    paddingVertical: 8,
+  },
+  situation: {
+    width: '47%',
+    aspectRatio: 1.5,
+    borderRadius: 16,
+    backgroundColor: pale,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2,
+  },
   selectedSituation: { boxShadow: '0px 6px 14px rgba(97, 46, 15, 0.16)' },
   situationIcon: { width: 56, height: 56 },
   enlargedIcon: { transform: [{ scale: 1.1 }] },
@@ -376,15 +515,30 @@ const styles = StyleSheet.create({
   selectedText: { ...bold, color: '#AA3F06' },
   carousel: { flexGrow: 1, justifyContent: 'center' },
   carouselContent: { gap: 24, paddingVertical: 32, alignItems: 'center' },
-  foodCard: { width: 224, borderRadius: 30, backgroundColor: pale, alignItems: 'center', justifyContent: 'center', gap: 24,
-    transform: [{ scale: 0.95 }] },
+  foodCard: {
+    width: 224,
+    borderRadius: 30,
+    backgroundColor: pale,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 24,
+    transform: [{ scale: 0.95 }],
+  },
   selectedFood: { backgroundColor: '#FFF8ED', transform: [{ scale: 1.05 }] },
   foodIcon: { width: 112, height: 112 },
   foodText: { ...bold, color: '#AC430B', textAlign: 'center', fontSize: 20 },
   checkbox: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44, paddingHorizontal: 8 },
   checkboxText: { ...semibold, color: '#A5410B', fontSize: 15, textAlign: 'center' },
-  checkboxCircle: { width: 24, height: 24, borderRadius: 12, borderWidth: 1, borderColor: accent, backgroundColor: pale,
-    alignItems: 'center', justifyContent: 'center' },
+  checkboxCircle: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: accent,
+    backgroundColor: pale,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   checkIcon: { width: 16, height: 16 },
   priceArea: { paddingHorizontal: 24, paddingTop: 62, alignItems: 'center' },
   trackTouch: { alignSelf: 'stretch', marginHorizontal: 12, height: 44, justifyContent: 'center' },
@@ -399,16 +553,42 @@ const styles = StyleSheet.create({
   priceTilde: { position: 'absolute', left: '49%', top: 12, color: '#481A05' },
   priceChoices: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, paddingVertical: 12 },
   choice: { paddingHorizontal: 12, minHeight: 40, justifyContent: 'center', backgroundColor: pale, borderRadius: 20 },
-  anyPrice: { marginTop: 40, marginBottom: 16, alignSelf: 'center', width: '74%', maxWidth: 280,
-    borderRadius: 999, minHeight: 44, justifyContent: 'center', backgroundColor: pale },
+  anyPrice: {
+    marginTop: 40,
+    marginBottom: 16,
+    alignSelf: 'center',
+    width: '74%',
+    maxWidth: 280,
+    borderRadius: 999,
+    minHeight: 44,
+    justifyContent: 'center',
+    backgroundColor: pale,
+  },
   anyPriceActive: { backgroundColor: orange },
   resultHeader: { paddingTop: 48, paddingHorizontal: 32, paddingBottom: 34, gap: 17 },
   resultTitle: { ...bold, color: accent, fontSize: 24, lineHeight: 32 },
   radius: { ...semibold, color: '#A5410B', textAlign: 'right', fontSize: 12 },
-  restaurantCard: { minHeight: 210, borderRadius: 24, overflow: 'hidden', backgroundColor: '#9A7759',
-    justifyContent: 'flex-end', paddingHorizontal: 20, paddingTop: 66, paddingBottom: 20 },
-  rank: { position: 'absolute', top: 20, left: 20, width: 28, height: 28, borderRadius: 14,
-    backgroundColor: accent, justifyContent: 'center', alignItems: 'center' },
+  restaurantCard: {
+    minHeight: 210,
+    borderRadius: 24,
+    overflow: 'hidden',
+    backgroundColor: '#9A7759',
+    justifyContent: 'flex-end',
+    paddingHorizontal: 20,
+    paddingTop: 66,
+    paddingBottom: 20,
+  },
+  rank: {
+    position: 'absolute',
+    top: 20,
+    left: 20,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: accent,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
   rankText: { ...bold, fontSize: 14, color: '#FFF' },
   restaurantDetails: { gap: 4 },
   restaurantName: { ...bold, fontSize: 18, color: cream },

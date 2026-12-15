@@ -14,6 +14,7 @@ import { RecommendationFlow } from '@/components/recommendation-flow';
 type SessionState = 'checking' | 'offline' | 'signedIn' | 'signedOut';
 const expiredMessage = '로그인이 만료되었어요. 다시 로그인해주세요.';
 
+/** 세션과 앱 화면 관리 */
 export default function PickeatFlow() {
   const [api] = useState(() => createPickeatApi(undefined, undefined, sessionStore));
   const [session, setSession] = useState<SessionState>('checking');
@@ -35,14 +36,19 @@ export default function PickeatFlow() {
   useEffect(() => {
     let active = true;
     initialRestore.current ??= api.restoreSession();
-    void initialRestore.current.then((result) => {
-      if (active) applyRestore(result);
-    }).catch(() => {
-      if (active) setSession('offline');
-    });
-    return () => { active = false; };
+    void initialRestore.current
+      .then((result) => {
+        if (active) applyRestore(result);
+      })
+      .catch(() => {
+        if (active) setSession('offline');
+      });
+    return () => {
+      active = false;
+    };
   }, [api]);
 
+  /** 세션 복원 재시도 */
   async function retryRestore() {
     if (locked.current) return;
     locked.current = true;
@@ -79,6 +85,7 @@ export default function PickeatFlow() {
     return () => subscription.remove();
   }, [goHome, restaurantId, screen, session]);
 
+  /** 로그인 처리 */
   async function login(email: string, password: string) {
     if (locked.current) return;
     if (!email.trim() || !password) {
@@ -107,6 +114,7 @@ export default function PickeatFlow() {
     }
   }
 
+  /** 로그아웃과 세션 정리 */
   async function logout() {
     if (locked.current) return;
     locked.current = true;
@@ -135,28 +143,60 @@ export default function PickeatFlow() {
     if (restaurantId) {
       return (
         <SafeAreaView style={{ flex: 1, backgroundColor: '#FFFDF8' }}>
-          <RestaurantDetail key={restaurantId} id={restaurantId} load={api.getRestaurantDetails}
-            onBack={() => setRestaurantId(undefined)} />
+          <RestaurantDetail
+            key={restaurantId}
+            id={restaurantId}
+            load={api.getRestaurantDetails}
+            onBack={() => setRestaurantId(undefined)}
+          />
         </SafeAreaView>
       );
     }
     if (location) {
-      return <RecommendationFlow api={api} location={location} onChangeLocation={() => setLocation(undefined)}
-        onHome={goHome} onSessionExpired={expireSession} />;
+      return (
+        <RecommendationFlow
+          api={api}
+          location={location}
+          onChangeLocation={() => setLocation(undefined)}
+          onHome={goHome}
+          onSessionExpired={expireSession}
+        />
+      );
     }
     if (screen === 'location') {
       return <LocationPicker api={api} onSelect={setLocation} onBack={goHome} onSessionExpired={expireSession} />;
     }
     if (screen === 'profile') {
-      return <MyProfile api={api} onHome={goHome} onRecent={goRecent} onNickname={setNickname}
-        onLogout={logout} onSessionExpired={expireSession} logoutBusy={busy} logoutError={error} />;
+      return (
+        <MyProfile
+          api={api}
+          onHome={goHome}
+          onRecent={goRecent}
+          onNickname={setNickname}
+          onLogout={logout}
+          onSessionExpired={expireSession}
+          logoutBusy={busy}
+          logoutError={error}
+        />
+      );
     }
-    return <HomePicks key={screen} screen={screen} api={api} period={screen === 'home' ? 'week' : period}
-      onPeriod={setPeriod} onHome={goHome} onRecent={goRecent} onProfile={() => setScreen('profile')}
-      onDetail={setRestaurantId} onStart={() => setScreen('location')}
-      initialNickname={nickname} onSessionExpired={expireSession} />;
+    return (
+      <HomePicks
+        key={screen}
+        screen={screen}
+        api={api}
+        period={screen === 'home' ? 'week' : period}
+        onPeriod={setPeriod}
+        onHome={goHome}
+        onRecent={goRecent}
+        onProfile={() => setScreen('profile')}
+        onDetail={setRestaurantId}
+        onStart={() => setScreen('location')}
+        initialNickname={nickname}
+        onSessionExpired={expireSession}
+      />
+    );
   }
 
-  return <LoginScreen phase={session} error={error} busy={busy} onLogin={login}
-    onRetry={retryRestore} onDiscard={logout} />;
+  return <LoginScreen phase={session} error={error} busy={busy} onLogin={login} onRetry={retryRestore} onDiscard={logout} />;
 }

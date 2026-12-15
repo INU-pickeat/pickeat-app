@@ -3,8 +3,17 @@ import { Image } from 'expo-image';
 import { StatusBar } from 'expo-status-bar';
 import { useRef, useState, type ComponentRef } from 'react';
 import {
-  ActivityIndicator, Keyboard, KeyboardAvoidingView, Linking, Platform,
-  Pressable, ScrollView, StyleSheet, Text, TextInput, View,
+  ActivityIndicator,
+  Keyboard,
+  KeyboardAvoidingView,
+  Linking,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -23,7 +32,15 @@ const accent = '#F86516';
 const orange = '#FF9639';
 const label = '#FF8223';
 
-export function LoginScreen({ phase, error, busy, onLogin, onRetry, onDiscard }: {
+/** 로그인과 세션 확인 화면 */
+export function LoginScreen({
+  phase,
+  error,
+  busy,
+  onLogin,
+  onRetry,
+  onDiscard,
+}: {
   phase: 'checking' | 'offline' | 'signedOut';
   error: string;
   busy: boolean;
@@ -61,12 +78,20 @@ export function LoginScreen({ phase, error, busy, onLogin, onRetry, onDiscard }:
           {phase === 'checking' ? (
             <View style={styles.status}>
               <ActivityIndicator color={accent} />
-              <Text style={styles.secondary} accessibilityLiveRegion="polite">로그인 상태를 확인하고 있어요.</Text>
+              <Text style={styles.secondary} accessibilityLiveRegion="polite">
+                로그인 상태를 확인하고 있어요.
+              </Text>
             </View>
           ) : phase === 'offline' ? (
             <View style={styles.status}>
-              <Text style={styles.error} accessibilityRole="alert">로그인 상태를 확인하지 못했어요. 연결을 확인하고 다시 시도해주세요.</Text>
-              {!!error && <Text style={styles.error} accessibilityRole="alert">{error}</Text>}
+              <Text style={styles.error} accessibilityRole="alert">
+                로그인 상태를 확인하지 못했어요. 연결을 확인하고 다시 시도해주세요.
+              </Text>
+              {!!error && (
+                <Text style={styles.error} accessibilityRole="alert">
+                  {error}
+                </Text>
+              )}
               <Pressable accessibilityRole="button" disabled={busy} onPress={onRetry} style={styles.primary}>
                 <Text style={styles.primaryText}>다시 시도</Text>
               </Pressable>
@@ -76,53 +101,115 @@ export function LoginScreen({ phase, error, busy, onLogin, onRetry, onDiscard }:
             </View>
           ) : (
             <>
-              <Text style={styles.heading} accessibilityRole="header">로그인</Text>
+              <Text style={styles.heading} accessibilityRole="header">
+                로그인
+              </Text>
               <View style={styles.form}>
                 <View style={styles.field}>
                   <Text style={styles.label}>이메일</Text>
-                  <TextInput accessibilityLabel="이메일" autoComplete="username" keyboardType="email-address"
-                    autoCapitalize="none" autoCorrect={false} value={email} onChangeText={setEmail}
-                    editable={!busy} placeholder="이메일을 입력해주세요." placeholderTextColor="#FFBE85"
-                    returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => passwordField.current?.focus()}
-                    style={styles.input} />
+                  <TextInput
+                    accessibilityLabel="이메일"
+                    autoComplete="username"
+                    keyboardType="email-address"
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    value={email}
+                    onChangeText={setEmail}
+                    editable={!busy}
+                    placeholder="이메일을 입력해주세요."
+                    placeholderTextColor="#FFBE85"
+                    returnKeyType="next"
+                    submitBehavior="submit"
+                    onSubmitEditing={() => passwordField.current?.focus()}
+                    style={styles.input}
+                  />
                 </View>
                 <View style={styles.field}>
                   <Text style={styles.label}>비밀번호</Text>
-                  <TextInput ref={passwordField} accessibilityLabel="비밀번호" autoComplete="current-password"
-                    secureTextEntry value={password} onChangeText={setPassword} editable={!busy}
-                    placeholder="비밀번호를 입력해주세요." placeholderTextColor="#FFBE85"
-                    returnKeyType="go" onSubmitEditing={submit} style={styles.input} />
-                  <Pressable accessibilityRole="link" disabled={busy} onPress={() => { void openWeb('/reset-password'); }}
-                    hitSlop={8} style={styles.reset}>
+                  <TextInput
+                    ref={passwordField}
+                    accessibilityLabel="비밀번호"
+                    autoComplete="current-password"
+                    secureTextEntry
+                    value={password}
+                    onChangeText={setPassword}
+                    editable={!busy}
+                    placeholder="비밀번호를 입력해주세요."
+                    placeholderTextColor="#FFBE85"
+                    returnKeyType="go"
+                    onSubmitEditing={submit}
+                    style={styles.input}
+                  />
+                  <Pressable
+                    accessibilityRole="link"
+                    disabled={busy}
+                    onPress={() => {
+                      void openWeb('/reset-password');
+                    }}
+                    hitSlop={8}
+                    style={styles.reset}
+                  >
                     <Text style={styles.resetText}>비밀번호 찾기</Text>
                   </Pressable>
                 </View>
               </View>
               <View style={styles.submit}>
-                {!!error && <Text style={styles.error} accessibilityRole="alert">{error}</Text>}
-                <Pressable accessibilityRole="button" accessibilityState={{ disabled: busy, busy }}
-                  disabled={busy} onPress={submit} style={[styles.primary, busy && styles.disabled]}>
+                {!!error && (
+                  <Text style={styles.error} accessibilityRole="alert">
+                    {error}
+                  </Text>
+                )}
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ disabled: busy, busy }}
+                  disabled={busy}
+                  onPress={submit}
+                  style={[styles.primary, busy && styles.disabled]}
+                >
                   <Text style={styles.primaryText}>{busy ? '로그인 중…' : '로그인'}</Text>
                 </Pressable>
               </View>
               <View style={styles.divider}>
-                <View style={styles.line} /><Text style={styles.dividerText}>또는</Text><View style={styles.line} />
+                <View style={styles.line} />
+                <Text style={styles.dividerText}>또는</Text>
+                <View style={styles.line} />
               </View>
               <View style={styles.social}>
                 {providers.map(({ name, asset }) => (
-                  <Pressable key={name} accessibilityRole="button" accessibilityLabel={`${name} 로그인`}
-                    disabled={busy} onPress={() => setNotice('추가 예정입니다.')} style={styles.socialButton}>
-                    <Image source={asset} style={[styles.socialIcon, name === '애플' && styles.appleIcon]} contentFit="contain" accessible={false} />
+                  <Pressable
+                    key={name}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${name} 로그인`}
+                    disabled={busy}
+                    onPress={() => setNotice('추가 예정입니다.')}
+                    style={styles.socialButton}
+                  >
+                    <Image
+                      source={asset}
+                      style={[styles.socialIcon, name === '애플' && styles.appleIcon]}
+                      contentFit="contain"
+                      accessible={false}
+                    />
                   </Pressable>
                 ))}
               </View>
               <View style={styles.signup}>
                 <Text style={styles.signupPrompt}>계정이 없으신가요?</Text>
-                <Pressable accessibilityRole="link" disabled={busy} onPress={() => { void openWeb('/signup'); }}>
+                <Pressable
+                  accessibilityRole="link"
+                  disabled={busy}
+                  onPress={() => {
+                    void openWeb('/signup');
+                  }}
+                >
                   <Text style={styles.signupLink}>회원가입</Text>
                 </Pressable>
               </View>
-              {!!notice && <Text style={styles.secondary} accessibilityLiveRegion="polite">{notice}</Text>}
+              {!!notice && (
+                <Text style={styles.secondary} accessibilityLiveRegion="polite">
+                  {notice}
+                </Text>
+              )}
             </>
           )}
         </ScrollView>
@@ -137,15 +224,31 @@ const semi = { ...regular, fontFamily: 'Pretendard-SemiBold' };
 const bold = { ...regular, fontFamily: 'Pretendard-Bold' };
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#FFFDF8' },
-  page: { flexGrow: 1, justifyContent: 'center', width: '100%', maxWidth: 430,
-    alignSelf: 'center', paddingHorizontal: 24, paddingVertical: 40 },
-  heading: { ...bold, fontSize: 24, lineHeight: 32, textAlign: 'center', color: accent,
-    marginTop: 16, marginBottom: 48 },
+  page: {
+    flexGrow: 1,
+    justifyContent: 'center',
+    width: '100%',
+    maxWidth: 430,
+    alignSelf: 'center',
+    paddingHorizontal: 24,
+    paddingVertical: 40,
+  },
+  heading: { ...bold, fontSize: 24, lineHeight: 32, textAlign: 'center', color: accent, marginTop: 16, marginBottom: 48 },
   form: { gap: 20 },
   field: { gap: 8 },
   label: { ...semi, color: label, marginStart: 16, fontSize: 14, lineHeight: 20 },
-  input: { ...regular, height: 40, borderWidth: 1.5, borderColor: label, borderRadius: 999,
-    paddingHorizontal: 20, paddingVertical: 0, color: '#000000', fontSize: 14, lineHeight: 20 },
+  input: {
+    ...regular,
+    height: 40,
+    borderWidth: 1.5,
+    borderColor: label,
+    borderRadius: 999,
+    paddingHorizontal: 20,
+    paddingVertical: 0,
+    color: '#000000',
+    fontSize: 14,
+    lineHeight: 20,
+  },
   reset: { alignSelf: 'flex-end', marginEnd: 16, marginTop: 4 },
   resetText: { ...regular, color: '#F87816', fontSize: 12, lineHeight: 16 },
   link: { ...bold, color: label, fontSize: 14, lineHeight: 20 },
@@ -158,12 +261,10 @@ const styles = StyleSheet.create({
   dividerText: { ...medium, color: orange, fontSize: 14, lineHeight: 20 },
   line: { height: 2, flex: 1, backgroundColor: orange },
   social: { flexDirection: 'row', justifyContent: 'center', gap: 20 },
-  socialButton: { width: 48, height: 48, borderRadius: 24, backgroundColor: '#FCEBDC',
-    alignItems: 'center', justifyContent: 'center' },
+  socialButton: { width: 48, height: 48, borderRadius: 24, backgroundColor: '#FCEBDC', alignItems: 'center', justifyContent: 'center' },
   socialIcon: { width: 20, height: 20 },
   appleIcon: { height: 24, transform: [{ translateY: -1.5 }] },
-  signup: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center',
-    columnGap: 7, marginTop: 24 },
+  signup: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', columnGap: 7, marginTop: 24 },
   signupPrompt: { ...medium, color: label, fontSize: 14, lineHeight: 20 },
   signupLink: { ...bold, color: label, fontSize: 14, lineHeight: 20 },
   secondary: { ...medium, color: label, textAlign: 'center', fontSize: 14, lineHeight: 20 },

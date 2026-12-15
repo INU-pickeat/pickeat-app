@@ -9,7 +9,17 @@ const arrow = require('@/assets/images/location/back.svg');
 const picker = require('@/assets/images/restaurant/picker.svg');
 const fallback = require('@/assets/images/recommendation/thumbnail_default.png');
 
-export function RestaurantDetail({ id, load, companion, onBack, onSave, saving = false, blocked = false, feedback }: {
+/** 식당 상세 표시 */
+export function RestaurantDetail({
+  id,
+  load,
+  companion,
+  onBack,
+  onSave,
+  saving = false,
+  blocked = false,
+  feedback,
+}: {
   id: number;
   load: (id: number) => Promise<RestaurantDetails>;
   companion?: string;
@@ -29,24 +39,36 @@ export function RestaurantDetail({ id, load, companion, onBack, onSave, saving =
 
   useEffect(() => {
     let active = true;
-    void load(id).then((data) => {
-      if (active) setRestaurant(data);
-    }).catch((failure: unknown) => {
-      if (active) setError(failure instanceof ApiError && failure.status === 404
-        ? '식당 정보를 찾을 수 없어요.' : '식당 정보를 불러오지 못했어요.');
-    });
-    return () => { active = false; };
+    void load(id)
+      .then((data) => {
+        if (active) setRestaurant(data);
+      })
+      .catch((failure: unknown) => {
+        if (active)
+          setError(
+            failure instanceof ApiError && failure.status === 404 ? '식당 정보를 찾을 수 없어요.' : '식당 정보를 불러오지 못했어요.',
+          );
+      });
+    return () => {
+      active = false;
+    };
   }, [id, load, attempt]);
 
   if (!restaurant) {
     return (
       <View style={styles.empty}>
-        <Text style={styles.info} accessibilityRole={error ? 'alert' : undefined}
-          accessibilityLiveRegion="polite">{error || '식당 정보를 불러오는 중이에요.'}</Text>
-        {!!error && <RecommendationAction label="다시 시도" onPress={() => {
-          setError('');
-          setAttempt((value) => value + 1);
-        }} />}
+        <Text style={styles.info} accessibilityRole={error ? 'alert' : undefined} accessibilityLiveRegion="polite">
+          {error || '식당 정보를 불러오는 중이에요.'}
+        </Text>
+        {!!error && (
+          <RecommendationAction
+            label="다시 시도"
+            onPress={() => {
+              setError('');
+              setAttempt((value) => value + 1);
+            }}
+          />
+        )}
         <RecommendationAction label="목록으로 돌아가기" onPress={onBack} secondary />
       </View>
     );
@@ -60,22 +82,35 @@ export function RestaurantDetail({ id, load, companion, onBack, onSave, saving =
   return (
     <View style={styles.screen}>
       <View style={[styles.hero, { height: Math.min(height * 0.34, 370) }]}>
-        <Image source={photo || fallback} style={StyleSheet.absoluteFill}
-          contentFit="cover" recyclingKey={photo ?? 'fallback'}
+        <Image
+          source={photo || fallback}
+          style={StyleSheet.absoluteFill}
+          contentFit="cover"
+          recyclingKey={photo ?? 'fallback'}
           accessibilityLabel={`${restaurant.name} 사진`}
-          onError={() => { if (photo) setFailed((values) => values.includes(photo) ? values : [...values, photo]); }} />
-        <Pressable accessibilityRole="button" accessibilityLabel="목록으로 돌아가기"
-          disabled={saving} onPress={onBack} style={styles.back}>
+          onError={() => {
+            if (photo) setFailed((values) => (values.includes(photo) ? values : [...values, photo]));
+          }}
+        />
+        <Pressable accessibilityRole="button" accessibilityLabel="목록으로 돌아가기" disabled={saving} onPress={onBack} style={styles.back}>
           <Image source={arrow} tintColor="#fff" style={styles.icon} contentFit="contain" accessible={false} />
         </Pressable>
         {images.length > 1 && (
           <>
-            <Pressable accessibilityRole="button" accessibilityLabel="이전 사진"
-              onPress={() => changePhoto(-1)} style={[styles.photoControl, { left: 16 }]}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="이전 사진"
+              onPress={() => changePhoto(-1)}
+              style={[styles.photoControl, { left: 16 }]}
+            >
               <Text style={styles.chevron}>‹</Text>
             </Pressable>
-            <Pressable accessibilityRole="button" accessibilityLabel="다음 사진"
-              onPress={() => changePhoto(1)} style={[styles.photoControl, { right: 16 }]}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="다음 사진"
+              onPress={() => changePhoto(1)}
+              style={[styles.photoControl, { right: 16 }]}
+            >
               <Text style={styles.chevron}>›</Text>
             </Pressable>
           </>
@@ -84,7 +119,9 @@ export function RestaurantDetail({ id, load, companion, onBack, onSave, saving =
       <View style={styles.panel}>
         <ScrollView contentContainerStyle={styles.content}>
           <View style={styles.titleBlock}>
-            <Text accessibilityRole="header" style={styles.title}>{restaurant.name}</Text>
+            <Text accessibilityRole="header" style={styles.title}>
+              {restaurant.name}
+            </Text>
             <Text style={styles.meta}>{[companion, restaurant.category].filter(Boolean).join(' / ')}</Text>
           </View>
           {!!(review || restaurant.reviewError) && (
@@ -108,8 +145,13 @@ export function RestaurantDetail({ id, load, companion, onBack, onSave, saving =
             )}
             {!!(restaurant.hours.length || restaurant.openingHoursText) && (
               <View>
-                <Pressable accessibilityRole="button" accessibilityLabel="영업시간" aria-expanded={hoursOpen}
-                  onPress={() => setHoursOpen((open) => !open)} style={styles.hours}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="영업시간"
+                  aria-expanded={hoursOpen}
+                  onPress={() => setHoursOpen((open) => !open)}
+                  style={styles.hours}
+                >
                   <Text style={styles.label}>영업시간</Text>
                   <Text style={styles.label}>{hoursOpen ? '⌃' : '⌄'}</Text>
                 </Pressable>
@@ -118,7 +160,8 @@ export function RestaurantDetail({ id, load, companion, onBack, onSave, saving =
                     {!!restaurant.openingHoursText && <Text style={styles.info}>{restaurant.openingHoursText}</Text>}
                     {restaurant.hours.map(({ day, time }, position) => (
                       <View key={`${day}-${position}`} style={styles.hoursRow}>
-                        <Text style={styles.info}>{day}</Text><Text style={styles.info}>{time}</Text>
+                        <Text style={styles.info}>{day}</Text>
+                        <Text style={styles.info}>{time}</Text>
                       </View>
                     ))}
                   </View>
@@ -127,16 +170,24 @@ export function RestaurantDetail({ id, load, companion, onBack, onSave, saving =
             )}
             {!!restaurant.phone && (
               <View style={styles.phone}>
-                <Text style={styles.label}>전화번호</Text><Text style={styles.info}>{restaurant.phone}</Text>
+                <Text style={styles.label}>전화번호</Text>
+                <Text style={styles.info}>{restaurant.phone}</Text>
               </View>
             )}
           </View>
         </ScrollView>
         {onSave && (
           <View style={styles.footer}>
-            {!!feedback && <Text accessibilityRole="alert" style={[styles.info, styles.center]}>{feedback}</Text>}
-            <RecommendationAction label={saving ? '선택 저장 중...' : '여기로 선택할게요'}
-              onPress={() => onSave(restaurant.name)} disabled={saving || blocked} />
+            {!!feedback && (
+              <Text accessibilityRole="alert" style={[styles.info, styles.center]}>
+                {feedback}
+              </Text>
+            )}
+            <RecommendationAction
+              label={saving ? '선택 저장 중...' : '여기로 선택할게요'}
+              onPress={() => onSave(restaurant.name)}
+              disabled={saving || blocked}
+            />
           </View>
         )}
       </View>
@@ -144,7 +195,12 @@ export function RestaurantDetail({ id, load, companion, onBack, onSave, saving =
   );
 }
 
-export function NavigationLinksDialog({ id, load, onClose }: {
+/** 길안내 링크 선택 */
+export function NavigationLinksDialog({
+  id,
+  load,
+  onClose,
+}: {
   id: number;
   load: (id: number) => Promise<NavigationLinks>;
   onClose: () => void;
@@ -156,12 +212,16 @@ export function NavigationLinksDialog({ id, load, onClose }: {
 
   useEffect(() => {
     let active = true;
-    void load(id).then((result) => {
-      if (active) setLinks(result);
-    }).catch(() => {
-      if (active) setError('길안내 링크를 불러오지 못했어요.');
-    });
-    return () => { active = false; };
+    void load(id)
+      .then((result) => {
+        if (active) setLinks(result);
+      })
+      .catch(() => {
+        if (active) setError('길안내 링크를 불러오지 못했어요.');
+      });
+    return () => {
+      active = false;
+    };
   }, [id, load, attempt]);
 
   async function open(name: string, url: string) {
@@ -173,28 +233,52 @@ export function NavigationLinksDialog({ id, load, onClose }: {
     }
   }
 
-  const options = [['네이버지도', links?.naverMapUrl], ['카카오맵', links?.kakaoMapUrl]] as const;
+  const options = [
+    ['네이버지도', links?.naverMapUrl],
+    ['카카오맵', links?.kakaoMapUrl],
+  ] as const;
   const available = options.some(([, url]) => !!url);
   return (
     <View style={styles.overlay} accessibilityViewIsModal>
       <View style={styles.dialog}>
-        <Text accessibilityRole="header" style={[styles.sectionTitle, styles.center]}>길안내</Text>
+        <Text accessibilityRole="header" style={[styles.sectionTitle, styles.center]}>
+          길안내
+        </Text>
         {!available && (
           <View style={styles.linksNotice}>
-            <Text style={[styles.info, styles.center]} accessibilityRole={error ? 'alert' : undefined}
-              accessibilityLiveRegion="polite">
+            <Text style={[styles.info, styles.center]} accessibilityRole={error ? 'alert' : undefined} accessibilityLiveRegion="polite">
               {error || (links ? '이 식당의 지도 링크가 없어요.' : '지도 링크를 불러오는 중이에요.')}
             </Text>
-            {!!error && <RecommendationAction label="다시 시도" secondary onPress={() => {
-              setError('');
-              setAttempt((value) => value + 1);
-            }} />}
+            {!!error && (
+              <RecommendationAction
+                label="다시 시도"
+                secondary
+                onPress={() => {
+                  setError('');
+                  setAttempt((value) => value + 1);
+                }}
+              />
+            )}
           </View>
         )}
-        {options.map(([name, url]) => url && (
-          <RecommendationAction key={name} label={name} onPress={() => { void open(name, url); }} secondary />
-        ))}
-        {!!openError && <Text accessibilityRole="alert" style={[styles.info, styles.center]}>{openError}</Text>}
+        {options.map(
+          ([name, url]) =>
+            url && (
+              <RecommendationAction
+                key={name}
+                label={name}
+                onPress={() => {
+                  void open(name, url);
+                }}
+                secondary
+              />
+            ),
+        )}
+        {!!openError && (
+          <Text accessibilityRole="alert" style={[styles.info, styles.center]}>
+            {openError}
+          </Text>
+        )}
         <Pressable accessibilityRole="button" onPress={onClose} style={styles.close}>
           <Text style={[styles.label, styles.center]}>닫기</Text>
         </Pressable>
@@ -209,11 +293,19 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#FFFDF8' },
   empty: { paddingHorizontal: 32, paddingTop: 48, gap: 16, alignItems: 'stretch' },
   hero: { width: '100%', backgroundColor: '#9A7759' },
-  back: { position: 'absolute', top: 20, left: 16, width: 40, height: 40,
-    justifyContent: 'center', alignItems: 'center' },
+  back: { position: 'absolute', top: 20, left: 16, width: 40, height: 40, justifyContent: 'center', alignItems: 'center' },
   icon: { width: 24, height: 24 },
-  photoControl: { position: 'absolute', top: '50%', marginTop: -16, width: 32, height: 32,
-    borderRadius: 16, justifyContent: 'center', alignItems: 'center', backgroundColor: '#FFFDF8DD' },
+  photoControl: {
+    position: 'absolute',
+    top: '50%',
+    marginTop: -16,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: '#FFFDF8DD',
+  },
   chevron: { fontSize: 22, color: '#F86516' },
   panel: { marginTop: -20, borderTopLeftRadius: 28, borderTopRightRadius: 28, backgroundColor: '#FFFDF8', flex: 1 },
   content: { paddingHorizontal: 24, paddingTop: 32, paddingBottom: 24 },
@@ -231,8 +323,7 @@ const styles = StyleSheet.create({
   hoursRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 16 },
   phone: { flexDirection: 'row', alignItems: 'center', gap: 24 },
   footer: { paddingHorizontal: 32, paddingTop: 12, paddingBottom: 24, gap: 8 },
-  overlay: { ...StyleSheet.absoluteFill, backgroundColor: '#0008', alignItems: 'center',
-    justifyContent: 'center', paddingHorizontal: 24 },
+  overlay: { ...StyleSheet.absoluteFill, backgroundColor: '#0008', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24 },
   dialog: { width: '100%', maxWidth: 384, borderRadius: 24, padding: 24, gap: 12, backgroundColor: '#FFFDF8' },
   linksNotice: { minHeight: 140, justifyContent: 'center', gap: 12 },
   center: { textAlign: 'center' },

@@ -110,8 +110,7 @@ function isId(value: unknown): value is number {
 
 export function isCoordinates(value: Record<string, unknown>): value is Coordinates {
   const { latitude, longitude } = value;
-  return typeof latitude === 'number' && Math.abs(latitude) <= 90 &&
-    typeof longitude === 'number' && Math.abs(longitude) <= 180;
+  return typeof latitude === 'number' && Math.abs(latitude) <= 90 && typeof longitude === 'number' && Math.abs(longitude) <= 180;
 }
 
 function searchText(value: string) {
@@ -120,14 +119,18 @@ function searchText(value: string) {
 
 function isRestaurant(value: unknown): value is Restaurant {
   const item = record(value);
-  return isId(item.restaurantId) && isId(item.rank) && typeof item.name === 'string' &&
-    typeof item.distanceMeters === 'number' && Number.isFinite(item.distanceMeters);
+  return (
+    isId(item.restaurantId) &&
+    isId(item.rank) &&
+    typeof item.name === 'string' &&
+    typeof item.distanceMeters === 'number' &&
+    Number.isFinite(item.distanceMeters)
+  );
 }
 
 function readTokens(value: unknown): Tokens {
   const { accessToken, refreshToken } = record(value);
-  if (typeof accessToken !== 'string' || !accessToken.trim() ||
-      typeof refreshToken !== 'string' || !refreshToken.trim()) {
+  if (typeof accessToken !== 'string' || !accessToken.trim() || typeof refreshToken !== 'string' || !refreshToken.trim()) {
     throw new ApiError('인증 응답을 확인할 수 없습니다.', undefined, 'INVALID_TOKENS');
   }
   return { accessToken, refreshToken };
@@ -139,6 +142,7 @@ export type RefreshTokenStore = {
   remove(): Promise<void>;
 };
 
+/** Pickeat API 클라이언트 생성 */
 export function createPickeatApi(baseUrl = apiBaseUrl, fetcher: typeof fetch = fetch, store?: RefreshTokenStore) {
   let tokens: Tokens | undefined;
   let refreshing: Promise<Tokens> | undefined;
@@ -147,7 +151,10 @@ export function createPickeatApi(baseUrl = apiBaseUrl, fetcher: typeof fetch = f
 
   function serialize<T>(action: () => Promise<T>) {
     const pending = authQueue.then(action);
-    authQueue = pending.then(() => {}, () => {});
+    authQueue = pending.then(
+      () => {},
+      () => {},
+    );
     return pending;
   }
 
@@ -169,8 +176,7 @@ export function createPickeatApi(baseUrl = apiBaseUrl, fetcher: typeof fetch = f
     return next;
   }
 
-  async function request(path: string, body?: object, accessToken?: string,
-    method = body ? 'POST' : 'GET'): Promise<unknown> {
+  async function request(path: string, body?: object, accessToken?: string, method = body ? 'POST' : 'GET'): Promise<unknown> {
     if (!baseUrl?.trim()) throw new ApiError('개발 서버에 API 주소를 설정해 주세요.');
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 15000);
@@ -187,8 +193,7 @@ export function createPickeatApi(baseUrl = apiBaseUrl, fetcher: typeof fetch = f
       const data: unknown = await response.json().catch(() => undefined);
       if (!response.ok) {
         const { code } = record(data);
-        throw new ApiError('요청에 실패했습니다. 다시 시도해 주세요.', response.status,
-          typeof code === 'string' ? code : undefined);
+        throw new ApiError('요청에 실패했습니다. 다시 시도해 주세요.', response.status, typeof code === 'string' ? code : undefined);
       }
       return data;
     } catch (error) {
@@ -217,11 +222,14 @@ export function createPickeatApi(baseUrl = apiBaseUrl, fetcher: typeof fetch = f
       refreshing = serialize(async () => {
         if (!tokens || version !== expectedVersion) throw new ApiError('다시 로그인해 주세요.', 401);
         return tokens === previous ? rotate(previous.refreshToken) : tokens;
-      }).finally(() => { refreshing = undefined; });
+      }).finally(() => {
+        refreshing = undefined;
+      });
     }
     return refreshing;
   }
 
+  /** 인증 요청과 토큰 갱신 */
   async function authorizedRequest(path: string, body?: object, method?: 'PATCH') {
     if (!tokens) throw new ApiError('다시 로그인해 주세요.', 401);
     const expectedVersion = version;
@@ -248,8 +256,7 @@ export function createPickeatApi(baseUrl = apiBaseUrl, fetcher: typeof fetch = f
 
   function readMemberProfile(data: unknown): MemberProfile {
     const { memberId, nickname, bio, profileImageUrl } = record(data);
-    if (!isId(memberId) || typeof nickname !== 'string' || !nickname.trim() ||
-      (bio != null && typeof bio !== 'string')) {
+    if (!isId(memberId) || typeof nickname !== 'string' || !nickname.trim() || (bio != null && typeof bio !== 'string')) {
       throw new ApiError('내 정보 응답을 확인하지 못했어요.');
     }
     return { memberId, nickname, bio: bio ?? '', profileImageUrl: httpsUrl(profileImageUrl, baseUrl) };
@@ -278,7 +285,7 @@ export function createPickeatApi(baseUrl = apiBaseUrl, fetcher: typeof fetch = f
     },
     logout() {
       return serialize(async () => {
-        const token = tokens?.refreshToken ?? await store?.read();
+        const token = tokens?.refreshToken ?? (await store?.read());
         await clearSession();
         if (token) await request('/auth/logout', { refreshToken: token }).catch(() => {});
       });
@@ -316,16 +323,21 @@ export function createPickeatApi(baseUrl = apiBaseUrl, fetcher: typeof fetch = f
       const name = nonempty(data.name);
       if (data.id !== id || !name) throw new ApiError('식당 정보를 확인할 수 없어요.');
       const photo = (url: unknown) => httpsUrl(url, baseUrl);
-      const candidates = Array.isArray(data.imageUrls) ? data.imageUrls : [
-        data.representativeImageUrl || `/api/v1/restaurants/${id}/photo?index=0`,
-        `/api/v1/restaurants/${id}/photo?index=1`, `/api/v1/restaurants/${id}/photo?index=2`,
-      ];
+      const candidates = Array.isArray(data.imageUrls)
+        ? data.imageUrls
+        : [
+            data.representativeImageUrl || `/api/v1/restaurants/${id}/photo?index=0`,
+            `/api/v1/restaurants/${id}/photo?index=1`,
+            `/api/v1/restaurants/${id}/photo?index=2`,
+          ];
       const images = [...new Set(candidates.map(photo).filter((url): url is string => !!url))].slice(0, 3);
       const category = nonempty(data.foodCategory);
-      const hours = Array.isArray(data.hours) ? data.hours.flatMap((value) => {
-        const { day, time } = record(value);
-        return typeof day === 'string' && typeof time === 'string' && time.trim() ? [{ day, time }] : [];
-      }) : [];
+      const hours = Array.isArray(data.hours)
+        ? data.hours.flatMap((value) => {
+            const { day, time } = record(value);
+            return typeof day === 'string' && typeof time === 'string' && time.trim() ? [{ day, time }] : [];
+          })
+        : [];
       let review = typeof data.oneLineReview === 'string' ? nonempty(data.oneLineReview) : undefined;
       let reviewError: string | undefined;
       if (typeof data.oneLineReview !== 'string') {
@@ -337,9 +349,18 @@ export function createPickeatApi(baseUrl = apiBaseUrl, fetcher: typeof fetch = f
           reviewError = '한줄평을 불러오지 못했어요.';
         }
       }
-      return { id, name, category: category ? foodCategories[category as FoodCategory] ?? category : undefined,
-        address: nonempty(data.address), openingHoursText: nonempty(data.openingHoursText),
-        hours, phone: nonempty(data.phoneNumber), review, reviewError, images };
+      return {
+        id,
+        name,
+        category: category ? (foodCategories[category as FoodCategory] ?? category) : undefined,
+        address: nonempty(data.address),
+        openingHoursText: nonempty(data.openingHoursText),
+        hours,
+        phone: nonempty(data.phoneNumber),
+        review,
+        reviewError,
+        images,
+      };
     },
     async getNavigationLinks(id: number): Promise<NavigationLinks> {
       const data = record(await authorizedRequest(`/restaurants/${id}/navigation-links`));
@@ -370,17 +391,29 @@ export function createPickeatApi(baseUrl = apiBaseUrl, fetcher: typeof fetch = f
       const { restaurants } = record(await authorizedRequest(`/me/picks?period=${period}`));
       const invalid = () => new ApiError('최근 Pick을 불러오지 못했어요.');
       if (!Array.isArray(restaurants)) throw invalid();
-      return restaurants.map((value) => {
-        const { restaurantId, restaurantName, foodCategory, latestPickedAt, pickCount, representativeImageUrl } = record(value);
-        if (!isId(restaurantId) || typeof restaurantName !== 'string' || !restaurantName.trim() ||
-          typeof latestPickedAt !== 'string' || !Number.isFinite(Date.parse(latestPickedAt)) || !isId(pickCount)) {
-          throw invalid();
-        }
-        return {
-          restaurantId, restaurantName, foodCategory: nonempty(foodCategory), latestPickedAt, pickCount,
-          representativeImageUrl: httpsUrl(representativeImageUrl, baseUrl),
-        };
-      }).sort((first, second) => Date.parse(second.latestPickedAt) - Date.parse(first.latestPickedAt));
+      return restaurants
+        .map((value) => {
+          const { restaurantId, restaurantName, foodCategory, latestPickedAt, pickCount, representativeImageUrl } = record(value);
+          if (
+            !isId(restaurantId) ||
+            typeof restaurantName !== 'string' ||
+            !restaurantName.trim() ||
+            typeof latestPickedAt !== 'string' ||
+            !Number.isFinite(Date.parse(latestPickedAt)) ||
+            !isId(pickCount)
+          ) {
+            throw invalid();
+          }
+          return {
+            restaurantId,
+            restaurantName,
+            foodCategory: nonempty(foodCategory),
+            latestPickedAt,
+            pickCount,
+            representativeImageUrl: httpsUrl(representativeImageUrl, baseUrl),
+          };
+        })
+        .sort((first, second) => Date.parse(second.latestPickedAt) - Date.parse(first.latestPickedAt));
     },
     async savePick(recommendationSessionId: number, restaurantId: number) {
       const data = record(await authorizedRequest('/picks', { recommendationSessionId, restaurantId }));

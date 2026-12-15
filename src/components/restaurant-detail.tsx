@@ -9,15 +9,15 @@ const arrow = require('@/assets/images/location/back.svg');
 const picker = require('@/assets/images/restaurant/picker.svg');
 const fallback = require('@/assets/images/recommendation/thumbnail_default.png');
 
-export function RestaurantDetail({ id, load, companion, onBack, onSave, saving, blocked, feedback }: {
+export function RestaurantDetail({ id, load, companion, onBack, onSave, saving = false, blocked = false, feedback }: {
   id: number;
   load: (id: number) => Promise<RestaurantDetails>;
   companion?: string;
   onBack: () => void;
-  onSave: (name: string) => void;
-  saving: boolean;
-  blocked: boolean;
-  feedback: string;
+  onSave?: (name: string) => void;
+  saving?: boolean;
+  blocked?: boolean;
+  feedback?: string;
 }) {
   const [restaurant, setRestaurant] = useState<RestaurantDetails>();
   const [error, setError] = useState('');
@@ -132,11 +132,13 @@ export function RestaurantDetail({ id, load, companion, onBack, onSave, saving, 
             )}
           </View>
         </ScrollView>
-        <View style={styles.footer}>
-          {!!feedback && <Text accessibilityRole="alert" style={[styles.info, styles.center]}>{feedback}</Text>}
-          <RecommendationAction label={saving ? '선택 저장 중...' : '여기로 선택할게요'}
-            onPress={() => onSave(restaurant.name)} disabled={saving || blocked} />
-        </View>
+        {onSave && (
+          <View style={styles.footer}>
+            {!!feedback && <Text accessibilityRole="alert" style={[styles.info, styles.center]}>{feedback}</Text>}
+            <RecommendationAction label={saving ? '선택 저장 중...' : '여기로 선택할게요'}
+              onPress={() => onSave(restaurant.name)} disabled={saving || blocked} />
+          </View>
+        )}
       </View>
     </View>
   );

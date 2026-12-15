@@ -21,10 +21,11 @@ type Step = 'situation' | 'category' | 'price' | 'loading' | 'result' | 'detail'
 const allCategories = Object.keys(foodCategories) as FoodCategory[];
 const initialRange = { min: 0, max: 20 };
 
-export function RecommendationFlow({ api, location, onChangeLocation, onSessionExpired }: {
+export function RecommendationFlow({ api, location, onChangeLocation, onHome, onSessionExpired }: {
   api: Pick<ReturnType<typeof createPickeatApi>, 'recommend' | 'savePick' | 'getRestaurantDetails' | 'getNavigationLinks'>;
   location: SelectedLocation;
   onChangeLocation: () => void;
+  onHome: () => void;
   onSessionExpired: () => void;
 }) {
   useFonts(recommendationFonts);
@@ -53,7 +54,8 @@ export function RecommendationFlow({ api, location, onChangeLocation, onSessionE
     if (locked.current) return;
     if (navigationOpen) setNavigationOpen(false);
     else if (step === 'detail') changeStep('result');
-    else if (step === 'situation' || step === 'complete') onChangeLocation();
+    else if (step === 'complete') onHome();
+    else if (step === 'situation') onChangeLocation();
     else if (step === 'category') changeStep('situation');
     else if (step === 'price') changeStep('category');
     else changeStep('price');
@@ -197,7 +199,7 @@ export function RecommendationFlow({ api, location, onChangeLocation, onSessionE
               <>
                 <View style={styles.scroll} accessibilityElementsHidden={navigationOpen}
                   importantForAccessibility={navigationOpen ? 'no-hide-descendants' : 'auto'}>
-                  <PickCompletion name={saved.name} onHome={onChangeLocation} onRestart={restart}
+                  <PickCompletion name={saved.name} onHome={onHome} onRestart={restart}
                     onNavigate={() => setNavigationOpen(true)} />
                 </View>
                 {navigationOpen && <NavigationLinksDialog id={saved.restaurantId}

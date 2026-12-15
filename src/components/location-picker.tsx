@@ -62,12 +62,10 @@ async function getCurrentCoordinates() {
   }
 }
 
-export function LocationPicker({ api, onSelect, onBack, onSessionExpired, logoutBusy, logoutError }: {
+export function LocationPicker({ api, onSelect, onBack, onSessionExpired }: {
   api: LocationApi;
   onSelect: (location: SelectedLocation) => void;
   onBack: () => void;
-  logoutBusy?: boolean;
-  logoutError?: string;
   onSessionExpired: () => void;
 }) {
   const [fontsLoaded] = useFonts(confirmationFonts);
@@ -169,7 +167,6 @@ export function LocationPicker({ api, onSelect, onBack, onSessionExpired, logout
 
   if (mode === 'choose') {
     const close = () => {
-      if (logoutBusy) return;
       switchMode('choose');
       onBack();
     };
@@ -183,11 +180,8 @@ export function LocationPicker({ api, onSelect, onBack, onSessionExpired, logout
                 <View style={confirmStyles.header}>
                   <View style={confirmStyles.headerActions}>
                     <Pressable accessibilityRole="button" accessibilityLabel="뒤로가기" hitSlop={10}
-                      disabled={logoutBusy} onPress={close} style={confirmStyles.back}>
+                      onPress={close} style={confirmStyles.back}>
                       <Image source={backIcon} style={styles.backIcon} contentFit="contain" accessible={false} />
-                    </Pressable>
-                    <Pressable accessibilityRole="button" hitSlop={8} disabled={logoutBusy || !!status} onPress={close}>
-                      <Text style={confirmStyles.secondaryText}>{logoutBusy ? '로그아웃 중…' : '로그아웃'}</Text>
                     </Pressable>
                   </View>
                   <Text accessibilityRole="header" style={[confirmStyles.title, fontsLoaded && confirmStyles.semiBold]}>
@@ -215,9 +209,9 @@ export function LocationPicker({ api, onSelect, onBack, onSessionExpired, logout
                       <Text accessibilityLiveRegion="polite" style={styles.notice}>{status}</Text>
                     </View>
                   )}
-                  {!!(error || logoutError) && <Text accessibilityRole="alert" style={styles.notice}>{error || logoutError}</Text>}
+                  {!!error && <Text accessibilityRole="alert" style={styles.notice}>{error}</Text>}
                   {__DEV__ && (
-                    <Pressable accessibilityRole="button" disabled={logoutBusy} onPress={() => switchMode('coordinates')}
+                    <Pressable accessibilityRole="button" onPress={() => switchMode('coordinates')}
                       style={confirmStyles.developerAction}>
                       <Text style={styles.description}>좌표 직접 입력 (개발용)</Text>
                     </Pressable>
@@ -225,14 +219,14 @@ export function LocationPicker({ api, onSelect, onBack, onSessionExpired, logout
                 </View>
               </ScrollView>
               <View style={confirmStyles.footer}>
-                <Pressable accessibilityRole="button" accessibilityState={{ disabled: !!status || logoutBusy }}
-                  disabled={!!status || logoutBusy} hitSlop={4} onPress={current ? () => onSelect(current) : locate}
-                  style={({ pressed }) => [confirmStyles.primary, (pressed || status || logoutBusy) && styles.dimmed]}>
+                <Pressable accessibilityRole="button" accessibilityState={{ disabled: !!status }}
+                  disabled={!!status} hitSlop={4} onPress={current ? () => onSelect(current) : locate}
+                  style={({ pressed }) => [confirmStyles.primary, (pressed || status) && styles.dimmed]}>
                   <Text style={[confirmStyles.primaryText, fontsLoaded && confirmStyles.bold]}>
                     {current ? '네, 맞아요' : '현재 위치 사용'}
                   </Text>
                 </Pressable>
-                <Pressable accessibilityRole="button" hitSlop={4} disabled={logoutBusy} onPress={() => switchMode('search')}
+                <Pressable accessibilityRole="button" hitSlop={4} onPress={() => switchMode('search')}
                   style={({ pressed }) => [confirmStyles.secondary, pressed && styles.dimmed]}>
                   <Text style={[confirmStyles.secondaryText, fontsLoaded && confirmStyles.semiBold]}>
                     {current ? '아니요, 다른 위치로 설정하기' : '장소·주소 검색'}

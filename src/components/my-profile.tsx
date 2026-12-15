@@ -1,3 +1,5 @@
+import { File } from 'expo-file-system';
+import { launchImageLibraryAsync } from 'expo-image-picker';
 import { useFonts } from 'expo-font';
 import { Image } from 'expo-image';
 import { StatusBar } from 'expo-status-bar';
@@ -5,11 +7,20 @@ import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { BackHandler, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { ApiError, type createPickeatApi, type MemberProfile, type ProfileChanges } from '@/api/pickeat';
+import {
+  ApiError,
+  maxProfilePhotoBytes,
+  profilePhotoSizeError,
+  profilePhotoType,
+  type createPickeatApi,
+  type MemberProfile,
+  type ProfileChanges,
+} from '@/api/pickeat';
 import { BottomNav } from '@/components/bottom-nav';
 import { styles } from '@/components/my-profile.styles';
 
 const defaultPhoto = require('@/assets/images/profile/profile_default.png');
+const editPhotoIcon = require('@/assets/images/profile/profile_edit.svg');
 const arrow = require('@/assets/images/location/back.svg');
 const glow = require('@/assets/images/home/list-glow.svg');
 const menuItems = ['알림 설정', '이용약관', '서비스 정보', '로그아웃'] as const;
@@ -43,7 +54,7 @@ export function MyProfile({
   logoutBusy,
   logoutError,
 }: {
-  api: Pick<ReturnType<typeof createPickeatApi>, 'getMyInfo' | 'updateMyInfo'>;
+  api: Pick<ReturnType<typeof createPickeatApi>, 'getMyInfo' | 'updateMyInfo' | 'uploadProfileImage'>;
   onHome: () => void;
   onRecent: () => void;
   onNickname: (nickname: string) => void;
@@ -63,6 +74,11 @@ export function MyProfile({
   const [saveError, setSaveError] = useState('');
   const [nickname, setNickname] = useState('');
   const [bio, setBio] = useState('');
+  const [photo, setPhoto] = useState<{ uri: string; bytes: ArrayBuffer }>();
+  const [pickingPhoto, setPickingPhoto] = useState(false);
+  const [photoError, setPhotoError] = useState('');
+  const uploadedPhoto = useRef<string | undefined>(undefined);
+  const pickerLock = useRef(false);
   const saveLock = useRef(false);
   const nameInput = useRef<ComponentRef<typeof TextInput>>(null);
 
@@ -89,16 +105,26 @@ export function MyProfile({
   useEffect(() => {
     if (Platform.OS !== 'android') return;
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (saveLock.current || logoutBusy) return true;
-      if (editing) setEditing(false);
-      else onHome();
+      if (saveLock.current || pickerLock.current || logoutBusy) return true;
+      if (editing) {
+        setPhoto(undefined);
+        setEditing(false);
+      } else onHome();
       return true;
     });
     return () => subscription.remove();
   }, [editing, logoutBusy, onHome]);
 
+  useEffect(() => {
+    if (!photo || Platform.OS !== 'web') return;
+    return () => URL.revokeObjectURL(photo.uri);
+  }, [photo]);
+
   function edit() {
     if (!member) return;
+    setPhoto(undefined);
+    setPhotoError('');
+    uploadedPhoto.current = undefined;
     setNickname(member.nickname);
     setBio(member.bio);
     setSaveError('');
@@ -106,9 +132,38 @@ export function MyProfile({
     setEditing(true);
   }
 
+  /** 시스템 사진 선택과 미리보기 */
+  async function pickPhoto() {
+    if (pickerLock.current || saveLock.current) return;
+    pickerLock.current = true;
+    setPickingPhoto(true);
+    let discardedWebUri: string | undefined;
+    try {
+      const result = await launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1 });
+      if (result.canceled) return;
+      const asset = result.assets[0];
+      if (Platform.OS === 'web') discardedWebUri = asset.uri;
+      const file = asset.file ?? new File(asset.uri);
+      if (file.size > maxProfilePhotoBytes) throw new ApiError(profilePhotoSizeError);
+      const bytes = await file.arrayBuffer();
+      profilePhotoType(bytes);
+      setPhoto({ uri: asset.uri, bytes });
+      discardedWebUri = undefined;
+      uploadedPhoto.current = undefined;
+      setPhotoError('');
+      setSaveError('');
+    } catch (failure) {
+      setPhotoError(failure instanceof ApiError ? failure.message : '사진을 불러오지 못했어요. 다시 골라주세요.');
+    } finally {
+      if (discardedWebUri) URL.revokeObjectURL(discardedWebUri);
+      pickerLock.current = false;
+      setPickingPhoto(false);
+    }
+  }
+
   /** 프로필 변경 저장 */
   async function save() {
-    if (!member || saveLock.current) return;
+    if (!member || saveLock.current || pickerLock.current) return;
     const trimmedNickname = nickname.trim();
     if (!trimmedNickname || [...trimmedNickname].length > 10) {
       setSaveError('이름은 1~10자로 입력해주세요.');
@@ -120,7 +175,7 @@ export function MyProfile({
     if (trimmedNickname !== member.nickname) changes.nickname = trimmedNickname;
     if (bio !== member.bio) changes.bio = bio;
     Keyboard.dismiss();
-    if (!Object.keys(changes).length) {
+    if (!Object.keys(changes).length && !photo) {
       setEditing(false);
       return;
     }
@@ -129,14 +184,22 @@ export function MyProfile({
     setSaving(true);
     setSaveError('');
     try {
+      if (photo) {
+        uploadedPhoto.current ??= await api.uploadProfileImage(photo.bytes);
+        changes.profileImageUrl = uploadedPhoto.current;
+      }
       const updated = await api.updateMyInfo(changes);
+      setPhoto(undefined);
+      uploadedPhoto.current = undefined;
       setMember(updated);
       onNickname(updated.nickname);
       setNotice('내 정보가 변경되었어요.');
       setEditing(false);
     } catch (failure) {
       if (failure instanceof ApiError && failure.status === 401) onSessionExpired();
-      else if (failure instanceof ApiError && failure.status === 409) setSaveError('이미 사용 중인 이름이에요.');
+      else if (photo && !uploadedPhoto.current) {
+        setSaveError(failure instanceof ApiError && !failure.status ? failure.message : '사진을 업로드하지 못했어요. 다시 시도해주세요.');
+      } else if (failure instanceof ApiError && failure.status === 409) setSaveError('이미 사용 중인 이름이에요.');
       else setSaveError('내 정보를 저장하지 못했어요. 다시 시도해주세요.');
     } finally {
       saveLock.current = false;
@@ -151,11 +214,14 @@ export function MyProfile({
         <KeyboardAvoidingView style={styles.frame} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <ScrollView contentContainerStyle={styles.editPage} keyboardShouldPersistTaps="handled">
             <Pressable
-              disabled={saving}
+              disabled={saving || pickingPhoto}
               accessibilityRole="button"
               accessibilityLabel="마이페이지로 돌아가기"
               hitSlop={8}
-              onPress={() => setEditing(false)}
+              onPress={() => {
+                setPhoto(undefined);
+                setEditing(false);
+              }}
               style={styles.back}
             >
               <Image source={arrow} style={styles.icon} contentFit="contain" accessible={false} />
@@ -163,7 +229,25 @@ export function MyProfile({
             <Text accessibilityRole="header" style={styles.editTitle}>
               내 정보 수정
             </Text>
-            <ProfilePhoto url={member.profileImageUrl} editing />
+            <View style={styles.photoEditor}>
+              <ProfilePhoto key={photo?.uri ?? member.profileImageUrl} url={photo?.uri ?? member.profileImageUrl} editing />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="프로필 사진 변경"
+                accessibilityState={{ busy: pickingPhoto }}
+                disabled={saving || pickingPhoto}
+                hitSlop={10}
+                onPress={pickPhoto}
+                style={styles.photoEditButton}
+              >
+                <Image source={editPhotoIcon} style={styles.photoEditIcon} contentFit="contain" accessible={false} />
+              </Pressable>
+            </View>
+            {!!photoError && (
+              <Text accessibilityRole="alert" style={styles.photoError}>
+                {photoError}
+              </Text>
+            )}
             <View style={styles.fields}>
               <Text style={styles.nameLabel}>이름</Text>
               <View>
@@ -209,7 +293,7 @@ export function MyProfile({
               <Pressable
                 accessibilityRole="button"
                 accessibilityState={{ busy: saving }}
-                disabled={saving}
+                disabled={saving || pickingPhoto}
                 onPress={save}
                 style={[styles.saveButton, saving && styles.dim]}
               >

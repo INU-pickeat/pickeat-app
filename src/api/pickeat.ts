@@ -57,7 +57,7 @@ export type MemberProfile = {
   bio: string;
   profileImageUrl?: string;
 };
-export type ProfileChanges = Partial<Pick<MemberProfile, 'nickname' | 'bio'>>;
+export type ProfileChanges = Partial<Pick<MemberProfile, 'nickname' | 'bio' | 'profileImageUrl'>>;
 
 export type PickPeriod = 'week' | 'month';
 export type RecentPick = {
@@ -84,6 +84,20 @@ export class ApiError extends Error {
     this.status = status;
     this.code = code;
   }
+}
+
+export const maxProfilePhotoBytes = 5 * 1024 * 1024;
+export const profilePhotoSizeError = '5MB 이하의 사진을 골라주세요.';
+
+/** 프로필 사진 형식 확인 */
+export function profilePhotoType(bytes: ArrayBuffer) {
+  if (bytes.byteLength > maxProfilePhotoBytes) throw new ApiError(profilePhotoSizeError);
+  const header = new Uint8Array(bytes, 0, Math.min(bytes.byteLength, 12));
+  const matches = (signature: number[], offset = 0) => signature.every((value, index) => header[offset + index] === value);
+  if (matches([0xff, 0xd8, 0xff])) return 'image/jpeg';
+  if (matches([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return 'image/png';
+  if (matches([0x52, 0x49, 0x46, 0x46]) && matches([0x57, 0x45, 0x42, 0x50], 8)) return 'image/webp';
+  throw new ApiError('JPEG, PNG 또는 WebP 사진을 골라주세요.');
 }
 
 function record(value: unknown): Record<string, unknown> {
@@ -379,6 +393,38 @@ export function createPickeatApi(baseUrl = apiBaseUrl, fetcher: typeof fetch = f
     },
     async getMyInfo() {
       return readMemberProfile(await authorizedRequest('/me'));
+    },
+    /** 프로필 사진 업로드 */
+    async uploadProfileImage(bytes: ArrayBuffer) {
+      const contentType = profilePhotoType(bytes);
+      const signed = record(
+        await authorizedRequest('/me/profile-image/upload-url', {
+          contentType,
+          contentLength: bytes.byteLength,
+        }),
+      );
+      const uploadUrl = httpsUrl(signed.uploadUrl);
+      const imageUrl = httpsUrl(signed.imageUrl);
+      if (!uploadUrl || !imageUrl || signed.contentType !== contentType) {
+        throw new ApiError('사진 업로드 주소를 확인하지 못했어요.');
+      }
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 60000);
+      try {
+        const response = await fetcher(uploadUrl, {
+          method: 'PUT',
+          headers: { 'Content-Type': contentType },
+          body: bytes,
+          credentials: 'omit',
+          signal: controller.signal,
+        });
+        if (!response.ok) throw new Error();
+      } catch {
+        throw new ApiError('사진을 업로드하지 못했어요. 다시 시도해주세요.');
+      } finally {
+        clearTimeout(timeout);
+      }
+      return imageUrl;
     },
     async updateMyInfo(changes: ProfileChanges) {
       return readMemberProfile(await authorizedRequest('/me', changes, 'PATCH'));

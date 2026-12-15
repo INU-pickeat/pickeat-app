@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createPickeatApi } from '../src/api/pickeat.ts';
+import { createPickeatApi, maxProfilePhotoBytes, profilePhotoType } from '../src/api/pickeat.ts';
 
 const base = 'https://pickeat.test/api/';
 const input = { latitude: 37.5764, longitude: 127.0015, foodCategories: ['KOREAN'], companionType: 'SOLO' };
@@ -318,4 +318,40 @@ test('회원 조회 및 부분 수정은 인증을 사용하고 자기 소개를
   assert.deepEqual(await api.updateMyInfo(update.body), { ...updated, bio: '' });
   assert.equal(await api.getNickname(), '새이름');
   check();
+});
+
+test('프로필 사진 발급은 파일 크기를 보내고 인증 헤더 없이 원본 바이트를 업로드한다', async () => {
+  const bytes = Uint8Array.of(0xff, 0xd8, 0xff, 1).buffer;
+  const uploadUrl = 'https://upload.pickeat.test/photo?signature=test';
+  const imageUrl = 'https://images.pickeat.test/profiles/photo.jpg';
+  let uploads = 0;
+  let signatures = 0;
+  const api = createPickeatApi(base, async (url, init) => {
+    if (url === uploadUrl) {
+      assert.equal(init.method, 'PUT');
+      assert.deepEqual(init.headers, { 'Content-Type': 'image/jpeg' });
+      assert.equal(init.credentials, 'omit');
+      assert.equal(init.body, bytes);
+      return new Response(null, { status: ++uploads === 1 ? 503 : 200 });
+    }
+    if (url.endsWith('/auth/login')) return Response.json(firstTokens);
+    assert.equal(url, base + 'v1/me/profile-image/upload-url');
+    assert.equal(init.method, 'POST');
+    assert.equal(init.headers.Authorization, 'Bearer mock-access');
+    assert.deepEqual(JSON.parse(init.body), { contentType: 'image/jpeg', contentLength: bytes.byteLength });
+    signatures++;
+    return Response.json({ uploadUrl, imageUrl, contentType: 'image/jpeg' });
+  });
+  await api.login(login.body.email, login.body.password);
+  await assert.rejects(api.uploadProfileImage(bytes), /사진을 업로드하지 못했어요/);
+  assert.equal(await api.uploadProfileImage(bytes), imageUrl);
+  assert.equal(signatures, 2);
+  assert.equal(uploads, 2);
+});
+
+test('프로필 사진 형식은 실제 바이트로 확인하고 5MB 초과는 거절한다', () => {
+  assert.equal(profilePhotoType(Uint8Array.of(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a).buffer), 'image/png');
+  assert.equal(profilePhotoType(new TextEncoder().encode('RIFF0000WEBP').buffer), 'image/webp');
+  assert.throws(() => profilePhotoType(new TextEncoder().encode('GIF89a').buffer), /JPEG, PNG 또는 WebP/);
+  assert.throws(() => profilePhotoType(new ArrayBuffer(maxProfilePhotoBytes + 1)), /5MB/);
 });

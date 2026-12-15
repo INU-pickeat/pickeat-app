@@ -7,7 +7,7 @@
 1. `npm ci`로 의존성을 설치합니다. `.env.example`을 `.env.local`로 복사하고
    `EXPO_PUBLIC_API_BASE_URL=https://api.pickeat.kr/api`를 사용합니다.
 2. `npx eas-cli@latest build --platform android --profile development`로
-   `expo-location`이 포함된 개발 APK를 만들어 갤럭시에 설치합니다.
+   `expo-location`과 `expo-secure-store`가 포함된 개발 APK를 만들어 갤럭시에 설치합니다.
    PC와 갤럭시를 같은 Wi-Fi에 연결하고 `npx expo start --dev-client --lan`을 실행합니다.
    터미널의 QR 코드를 스캔하거나 개발 앱에 Metro 주소를 입력합니다.
 3. 홈에서 로그인하고 **현재 위치 사용**을 눌러 권한을 허용한 뒤 위치를 확인합니다.
@@ -26,8 +26,23 @@
    증가했는지 확인합니다.
 
 자동 검증은 `node --test tests/pickeat-api.test.mjs`로 실행합니다. 고정 응답으로 로그인,
-갱신, 추천, 저장을 검증하며 운영 API에 요청하지 않습니다. 세션 토큰은 앱 메모리에 보관하며
-앱을 완전히 종료하거나 다시 로드하면 다시 로그인해야 합니다.
+갱신, 추천, 저장을 검증하며 운영 API에 요청하지 않습니다.
+
+## 갤럭시에서 로그인 세션 확인
+
+SecureStore가 포함된 새 개발 APK를 설치하고 위의 Metro 연결 절차를 따릅니다.
+
+1. 잘못된 암호로 로그인해 **이메일과 비밀번호를 확인해주세요.**가 표시되는지 확인합니다.
+2. 올바른 정보로 로그인해 위치 선택 화면을 엽니다. Android 설정에서 앱을 강제 종료한 뒤
+   다시 열고 필요하면 같은 Metro 서버에 연결합니다. 로그인 입력 없이 위치 선택 화면으로 이동하는지
+   확인합니다. 유효한 갱신 토큰은 SecureStore에 저장되며, 재실행하면 서버에서 새 토큰을 발급받습니다.
+3. 만료 확인은 별도 테스트 계정으로 로그인한 뒤 웹에서 비밀번호를 재설정해 갱신 토큰을
+   폐기하는 방식으로 실행할 수 있습니다. 앱을 강제 종료 후 다시 열어 만료 안내와 로그인 화면을 확인합니다.
+4. 다시 로그인하고 위치 선택 화면에서 **로그아웃**을 선택합니다. 앱을 강제 종료하고 다시 열어도
+   로그인 화면이 표시되는지 확인합니다. 오프라인 로그아웃은 기기의 토큰을 삭제하며, 서버 폐기는 연결이 필요합니다.
+
+회원가입과 비밀번호 찾기는 브라우저에서 Pickeat 웹을 엽니다. Google과 Apple 로그인 버튼은
+웹과 동일하게 준비 중 안내를 표시합니다. Expo 웹에서는 앱이 열린 동안 세션을 메모리에서 유지합니다.
 
 API 계약은 웹의 `src/api/`와 백엔드의
 [회원](https://github.com/INU-pickeat/pickeat-backend/blob/main/docs/domains/member.md),

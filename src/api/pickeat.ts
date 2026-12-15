@@ -115,9 +115,41 @@ function readTokens(value: unknown): Tokens {
   return { accessToken, refreshToken };
 }
 
-export function createPickeatApi(baseUrl = apiBaseUrl, fetcher: typeof fetch = fetch) {
+export type RefreshTokenStore = {
+  read(): Promise<string | null>;
+  write(token: string): Promise<void>;
+  remove(): Promise<void>;
+};
+
+export function createPickeatApi(baseUrl = apiBaseUrl, fetcher: typeof fetch = fetch, store?: RefreshTokenStore) {
   let tokens: Tokens | undefined;
   let refreshing: Promise<Tokens> | undefined;
+  let version = 0;
+  let authQueue = Promise.resolve();
+
+  function serialize<T>(action: () => Promise<T>) {
+    const pending = authQueue.then(action);
+    authQueue = pending.then(() => {}, () => {});
+    return pending;
+  }
+
+  async function clearSession() {
+    tokens = undefined;
+    version++;
+    await store?.remove();
+  }
+
+  async function saveSession(next: Tokens) {
+    try {
+      await store?.write(next.refreshToken);
+    } catch {
+      void request('/auth/logout', { refreshToken: next.refreshToken }).catch(() => {});
+      await clearSession();
+      throw new ApiError('로그인 정보를 저장할 수 없어요. 다시 시도해주세요.', undefined, 'SESSION_STORAGE');
+    }
+    tokens = next;
+    return next;
+  }
 
   async function request(path: string, body?: object, accessToken?: string): Promise<unknown> {
     if (!baseUrl?.trim()) throw new ApiError('개발 서버에 API 주소를 설정해 주세요.');
@@ -142,44 +174,53 @@ export function createPickeatApi(baseUrl = apiBaseUrl, fetcher: typeof fetch = f
       return data;
     } catch (error) {
       if (error instanceof ApiError) throw error;
+      if (controller.signal.aborted) throw new ApiError('응답이 지연되고 있어요. 다시 시도해주세요.', undefined, 'TIMEOUT');
       throw new ApiError('서버에 연결할 수 없습니다. 연결을 확인하고 다시 시도해 주세요.');
     } finally {
       clearTimeout(timeout);
     }
   }
 
-  async function refresh(previous: Tokens) {
-    if (!tokens) throw new ApiError('다시 로그인해 주세요.', 401);
-    if (tokens !== previous) return tokens;
+  async function rotate(refreshToken: string) {
+    try {
+      return await saveSession(readTokens(await request('/auth/refresh', { refreshToken })));
+    } catch (error) {
+      if (error instanceof ApiError && (error.status === 401 || error.code === 'INVALID_TOKENS')) {
+        await clearSession();
+        throw new ApiError('다시 로그인해 주세요.', 401);
+      }
+      throw error;
+    }
+  }
+
+  async function refresh(previous: Tokens, expectedVersion: number) {
     if (!refreshing) {
-      refreshing = request('/auth/refresh', { refreshToken: previous.refreshToken })
-        .then(readTokens)
-        .then((updated) => (tokens = updated))
-        .catch((error: unknown) => {
-          if (error instanceof ApiError && (error.status === 401 || error.code === 'INVALID_TOKENS')) {
-            tokens = undefined;
-            throw new ApiError('다시 로그인해 주세요.', 401);
-          }
-          throw error;
-        })
-        .finally(() => { refreshing = undefined; });
+      refreshing = serialize(async () => {
+        if (!tokens || version !== expectedVersion) throw new ApiError('다시 로그인해 주세요.', 401);
+        return tokens === previous ? rotate(previous.refreshToken) : tokens;
+      }).finally(() => { refreshing = undefined; });
     }
     return refreshing;
   }
 
   async function authorizedRequest(path: string, body?: object) {
     if (!tokens) throw new ApiError('다시 로그인해 주세요.', 401);
+    const expectedVersion = version;
     const current = refreshing ? await refreshing : tokens;
+    if (version !== expectedVersion) throw new ApiError('다시 로그인해 주세요.', 401);
     try {
       return await request(path, body, current.accessToken);
     } catch (error) {
       if (!(error instanceof ApiError) || error.status !== 401) throw error;
-      const updated = await refresh(current);
+      const updated = await refresh(current, expectedVersion);
+      if (version !== expectedVersion) throw new ApiError('다시 로그인해 주세요.', 401);
       try {
         return await request(path, body, updated.accessToken);
       } catch (retryError) {
         if (retryError instanceof ApiError && retryError.status === 401 && tokens === updated) {
-          tokens = undefined;
+          await serialize(async () => {
+            if (tokens === updated && version === expectedVersion) await clearSession();
+          });
         }
         throw retryError;
       }
@@ -187,8 +228,32 @@ export function createPickeatApi(baseUrl = apiBaseUrl, fetcher: typeof fetch = f
   }
 
   return {
-    async login(email: string, password: string) {
-      tokens = readTokens(await request('/auth/login', { email: email.trim().toLowerCase(), password }));
+    login(email: string, password: string) {
+      return serialize(async () => {
+        await saveSession(readTokens(await request('/auth/login', { email: email.trim().toLowerCase(), password })));
+        version++;
+      });
+    },
+    restoreSession() {
+      return serialize(async (): Promise<'restored' | 'missing' | 'expired'> => {
+        if (tokens) return 'restored';
+        const token = await store?.read();
+        if (!token) return 'missing';
+        try {
+          await rotate(token);
+          return 'restored';
+        } catch (error) {
+          if (error instanceof ApiError && error.status === 401) return 'expired';
+          throw error;
+        }
+      });
+    },
+    logout() {
+      return serialize(async () => {
+        const token = tokens?.refreshToken ?? await store?.read();
+        await clearSession();
+        if (token) await request('/auth/logout', { refreshToken: token }).catch(() => {});
+      });
     },
     async searchPlaces(query: string): Promise<SearchPlace[]> {
       const term = searchText(query);

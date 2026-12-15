@@ -2,7 +2,7 @@ import { useFonts } from 'expo-font';
 import { Image } from 'expo-image';
 import { StatusBar } from 'expo-status-bar';
 import { useRef, useState } from 'react';
-import { Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 import {
@@ -12,6 +12,7 @@ import {
   type Companion,
   type createPickeatApi,
   type FoodCategory,
+  type ExclusionReason,
   type PriceRange,
   type Recommendation,
   type Restaurant,
@@ -33,9 +34,11 @@ import {
   SituationOptions,
 } from '@/components/recommendation-ui';
 
+import { DistanceControl, ExclusionDialog } from '@/components/recommendation-result-controls';
 import { NavigationLinksDialog, RestaurantDetail } from '@/components/restaurant-detail';
 
 type Step = 'situation' | 'category' | 'price' | 'loading' | 'result' | 'detail' | 'complete';
+type ResultChange = { kind: 'radius'; radius: number } | { kind: 'exclude'; restaurantId: number; reason: ExclusionReason };
 const allCategories = Object.keys(foodCategories) as FoodCategory[];
 const initialRange = { min: 0, max: 20 };
 
@@ -47,7 +50,10 @@ export function RecommendationFlow({
   onHome,
   onSessionExpired,
 }: {
-  api: Pick<ReturnType<typeof createPickeatApi>, 'recommend' | 'savePick' | 'getRestaurantDetails' | 'getNavigationLinks'>;
+  api: Pick<
+    ReturnType<typeof createPickeatApi>,
+    'recommend' | 'excludeRecommendation' | 'savePick' | 'getRestaurantDetails' | 'getNavigationLinks'
+  >;
   location: SelectedLocation;
   onChangeLocation: () => void;
   onHome: () => void;
@@ -68,6 +74,11 @@ export function RecommendationFlow({
   const [savingId, setSavingId] = useState<number>();
   const [conflict, setConflict] = useState(false);
   const [error, setError] = useState('');
+  const [distanceOpen, setDistanceOpen] = useState(false);
+  const [excludeTarget, setExcludeTarget] = useState<number>();
+  const [resultChange, setResultChange] = useState<ResultChange>();
+  const [resultError, setResultError] = useState('');
+  const [retryRadius, setRetryRadius] = useState<number>();
   const locked = useRef(false);
 
   function changeStep(next: Step) {
@@ -77,9 +88,11 @@ export function RecommendationFlow({
 
   function back() {
     if (locked.current) return;
-    if (navigationOpen) setNavigationOpen(false);
+    if (excludeTarget != null) closeExclusion();
+    else if (distanceOpen) setDistanceOpen(false);
+    else if (navigationOpen) setNavigationOpen(false);
     else if (step === 'detail') changeStep('result');
-    else if (step === 'complete') onHome();
+    else if (step === 'complete' || step === 'result') onHome();
     else if (step === 'situation') onChangeLocation();
     else if (step === 'category') changeStep('situation');
     else if (step === 'price') changeStep('category');
@@ -105,20 +118,71 @@ export function RecommendationFlow({
     else setError(failure instanceof ApiError ? failure.message : fallback);
   }
 
+  function recommendationInput(selectedCompanion: Companion) {
+    return {
+      latitude: location.latitude,
+      longitude: location.longitude,
+      foodCategories: anyFood ? allCategories : [category],
+      companionType: selectedCompanion,
+      ...(anyPrice ? {} : { priceRange: { min: range.min * 10000, max: range.max * 10000 } }),
+    };
+  }
+
+  function closeExclusion() {
+    if (locked.current) return;
+    setExcludeTarget(undefined);
+    setResultError('');
+  }
+
+  /** 추천 거리 변경 또는 후보 제외 */
+  async function updateResult(change: ResultChange) {
+    if (!result || !companion || locked.current) return;
+    if (change.kind === 'radius' && (change.radius === result.radiusMeters || !result.radiusOptions?.includes(change.radius))) return;
+    if (change.kind === 'exclude' && !result.items.some((item) => item.restaurantId === change.restaurantId)) return;
+
+    locked.current = true;
+    setResultChange(change);
+    setRetryRadius(undefined);
+    setResultError('');
+    try {
+      const next =
+        change.kind === 'radius'
+          ? await api.recommend({ ...recommendationInput(companion), radiusMeters: change.radius })
+          : await api.excludeRecommendation(result.sessionId, change.restaurantId, change.reason);
+      if (change.kind === 'radius' && (next.sessionId === result.sessionId || next.radiusMeters !== change.radius)) {
+        throw new ApiError('추천 결과를 확인할 수 없습니다.');
+      }
+      setResult(next);
+      setSelected(undefined);
+      setExcludeTarget(undefined);
+      if (change.kind === 'radius') setConflict(false);
+    } catch (failure) {
+      if (failure instanceof ApiError && failure.status === 401) {
+        onSessionExpired();
+      } else {
+        setResultError(
+          failure instanceof ApiError && failure.status === 404
+            ? '추천 세션을 찾을 수 없어요. 다시 추천받아주세요.'
+            : '추천을 불러오지 못했어요. 다시 시도해주세요.',
+        );
+        if (change.kind === 'radius') setRetryRadius(change.radius);
+      }
+    } finally {
+      setResultChange(undefined);
+      locked.current = false;
+    }
+  }
+
   /** 조건별 식당 추천 조회 */
   async function recommend() {
     if (locked.current || !companion || (!anyPrice && !priceSelected)) return;
     locked.current = true;
     changeStep('loading');
     setResult(undefined);
+    setResultError('');
+    setRetryRadius(undefined);
     try {
-      const next = await api.recommend({
-        latitude: location.latitude,
-        longitude: location.longitude,
-        foodCategories: anyFood ? allCategories : [category],
-        companionType: companion,
-        ...(anyPrice ? {} : { priceRange: { min: range.min * 10000, max: range.max * 10000 } }),
-      });
+      const next = await api.recommend(recommendationInput(companion));
       setResult(next);
       setConflict(false);
       changeStep('result');
@@ -131,7 +195,8 @@ export function RecommendationFlow({
 
   /** 추천 식당 Pick 저장 */
   async function save(restaurant: Restaurant, name: string) {
-    if (locked.current || !result || conflict || saved) return;
+    if (locked.current || !result || conflict || saved || !result.items.some((item) => item.restaurantId === restaurant.restaurantId))
+      return;
     locked.current = true;
     setSavingId(restaurant.restaurantId);
     setError('');
@@ -207,33 +272,95 @@ export function RecommendationFlow({
                 <ScrollView
                   style={styles.scroll}
                   contentInsetAdjustmentBehavior="never"
-                  accessibilityElementsHidden={step === 'detail'}
-                  importantForAccessibility={step === 'detail' ? 'no-hide-descendants' : 'auto'}
+                  accessibilityElementsHidden={step === 'detail' || excludeTarget != null}
+                  importantForAccessibility={step === 'detail' || excludeTarget != null ? 'no-hide-descendants' : 'auto'}
                 >
-                  <ResultHeading location={location.name} radius={result.radiusMeters} onBack={back} disabled={savingId != null} />
+                  <ResultHeading
+                    location={location.name}
+                    onBack={back}
+                    disabled={!!resultChange || savingId != null}
+                    distanceControl={
+                      <DistanceControl
+                        radius={result.radiusMeters}
+                        options={result.radiusOptions}
+                        open={distanceOpen}
+                        busy={!!resultChange}
+                        onToggle={() => setDistanceOpen((open) => !open)}
+                        onSelect={(radius) => {
+                          setDistanceOpen(false);
+                          void updateResult({ kind: 'radius', radius });
+                        }}
+                      />
+                    }
+                  />
                   <View style={styles.results}>
+                    {resultChange?.kind === 'radius' && (
+                      <Text accessibilityLiveRegion="polite" style={styles.notice}>
+                        추천을 불러오는 중이에요.
+                      </Text>
+                    )}
+                    {!!resultError && excludeTarget == null && (
+                      <View style={styles.resultFeedback}>
+                        <Text accessibilityRole="alert" style={styles.notice}>
+                          {resultError}
+                        </Text>
+                        {retryRadius != null && (
+                          <Pressable
+                            accessibilityRole="button"
+                            onPress={() => {
+                              void updateResult({ kind: 'radius', radius: retryRadius });
+                            }}
+                          >
+                            <Text style={styles.resultLink}>다시 시도</Text>
+                          </Pressable>
+                        )}
+                      </View>
+                    )}
                     {result.items.length === 0 ? (
                       <>
                         <Text accessibilityLiveRegion="polite" style={styles.notice}>
                           조건에 맞는 맛집이 없어요.
                         </Text>
-                        <RecommendationAction label="다시 추천받기" onPress={recommend} />
                       </>
                     ) : (
                       result.items.map((restaurant) => (
                         <RestaurantCard
                           key={restaurant.restaurantId}
                           restaurant={restaurant}
+                          disabled={!!resultChange}
+                          onExclude={() => {
+                            if (locked.current) return;
+                            setDistanceOpen(false);
+                            setResultError('');
+                            setRetryRadius(undefined);
+                            setExcludeTarget(restaurant.restaurantId);
+                          }}
                           onOpen={() => {
+                            if (locked.current) return;
+                            setDistanceOpen(false);
                             setSelected(restaurant);
                             changeStep('detail');
                           }}
                         />
                       ))
                     )}
-                    <RecommendationAction label="조건 다시 선택하기" onPress={restart} disabled={savingId != null} secondary />
+                    {(result.items.length === 0 || !!resultError) && (
+                      <Pressable accessibilityRole="button" onPress={onChangeLocation} disabled={!!resultChange}>
+                        <Text style={styles.resultLink}>조건 다시 선택하기</Text>
+                      </Pressable>
+                    )}
                   </View>
                 </ScrollView>
+                {step === 'result' && excludeTarget != null && (
+                  <ExclusionDialog
+                    busy={resultChange?.kind === 'exclude'}
+                    error={resultError}
+                    onCancel={closeExclusion}
+                    onConfirm={(reason) => {
+                      void updateResult({ kind: 'exclude', restaurantId: excludeTarget, reason });
+                    }}
+                  />
+                )}
                 {step === 'detail' && selected && (
                   <View style={StyleSheet.absoluteFill}>
                     <RestaurantDetail
@@ -279,5 +406,7 @@ const styles = StyleSheet.create({
   frame: { flex: 1, width: '100%', maxWidth: 560, alignSelf: 'center' },
   scroll: { flex: 1 },
   results: { paddingHorizontal: 24, paddingBottom: 28, gap: 16 },
-  notice: { textAlign: 'center', color: '#795238', fontSize: 15, lineHeight: 22 },
+  notice: { textAlign: 'center', color: '#777777', fontSize: 14, lineHeight: 20 },
+  resultFeedback: { gap: 12 },
+  resultLink: { color: '#F86516', fontSize: 14, lineHeight: 20, textDecorationLine: 'underline', textAlign: 'center' },
 });

@@ -442,3 +442,33 @@ test('나의 기록은 선택 시각 최신순으로 표시하고 비공개 기�
   assert.deepEqual(await api.getMyReviews('month'), []);
   check();
 });
+
+test('제외에는 기존 세션을 쓰고 반경 변경 뒤 Pick에는 새 세션과 식당 ID를 전달한다', async () => {
+  const current = { ...session, radiusMeters: 500, radiusOptions: [500, 800, 1600] };
+  const replacement = { ...current.items[0], restaurantId: 24 };
+  const changed = { ...current, sessionId: 12, radiusMeters: 800, items: [replacement] };
+  const auth = firstTokens.accessToken;
+  const exclusion = { path: '/recommendations/11/exclusions', token: auth, body: { restaurantId: 23, reason: 'WANT_DIFFERENT' } };
+  const { api, check } = fixture([
+    login,
+    { ...recommend, data: current },
+    { ...exclusion, status: 503, data: {} },
+    { ...exclusion, data: { ...current, items: [] } },
+    { ...recommend, body: { ...input, radiusMeters: 800 }, data: changed },
+    { path: '/restaurants/24', data: { id: 24, name: '대체 식당', oneLineReview: '기록 없음' } },
+    {
+      path: '/picks',
+      token: auth,
+      body: { recommendationSessionId: 12, restaurantId: 24 },
+      data: { pickId: 55, restaurantId: 24, status: 'SELECTED' },
+    },
+  ]);
+  await api.login(login.body.email, login.body.password);
+  assert.deepEqual((await api.recommend(input)).radiusOptions, [500, 800, 1600]);
+  await assert.rejects(api.excludeRecommendation(11, 23, 'WANT_DIFFERENT'), { status: 503 });
+  assert.deepEqual(await api.excludeRecommendation(11, 23, 'WANT_DIFFERENT'), { ...current, items: [] });
+  const result = await api.recommend({ ...input, radiusMeters: 800 });
+  const details = await api.getRestaurantDetails(result.items[0].restaurantId);
+  assert.equal(await api.savePick(result.sessionId, details.id), 55);
+  check();
+});

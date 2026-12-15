@@ -51,6 +51,16 @@ export type RestaurantDetails = {
   reviewError?: string;
   images: string[];
 };
+export type PickPeriod = 'week' | 'month';
+export type RecentPick = {
+  restaurantId: number;
+  restaurantName: string;
+  foodCategory?: string;
+  latestPickedAt: string;
+  pickCount: number;
+  representativeImageUrl?: string;
+};
+
 export type NavigationLinks = { naverMapUrl?: string; kakaoMapUrl?: string };
 export type Coordinates = { latitude: number; longitude: number };
 export type SelectedLocation = Coordinates & { name: string };
@@ -327,6 +337,26 @@ export function createPickeatApi(baseUrl = apiBaseUrl, fetcher: typeof fetch = f
         items: [...items].sort((a, b) => a.rank - b.rank),
         ...(typeof radiusMeters === 'number' && Number.isFinite(radiusMeters) ? { radiusMeters } : {}),
       };
+    },
+    async getNickname() {
+      const { nickname } = record(await authorizedRequest('/me'));
+      return nonempty(nickname);
+    },
+    async getMyPicks(period: PickPeriod): Promise<RecentPick[]> {
+      const { restaurants } = record(await authorizedRequest(`/me/picks?period=${period}`));
+      const invalid = () => new ApiError('최근 Pick을 불러오지 못했어요.');
+      if (!Array.isArray(restaurants)) throw invalid();
+      return restaurants.map((value) => {
+        const { restaurantId, restaurantName, foodCategory, latestPickedAt, pickCount, representativeImageUrl } = record(value);
+        if (!isId(restaurantId) || typeof restaurantName !== 'string' || !restaurantName.trim() ||
+          typeof latestPickedAt !== 'string' || !Number.isFinite(Date.parse(latestPickedAt)) || !isId(pickCount)) {
+          throw invalid();
+        }
+        return {
+          restaurantId, restaurantName, foodCategory: nonempty(foodCategory), latestPickedAt, pickCount,
+          representativeImageUrl: httpsUrl(representativeImageUrl, baseUrl),
+        };
+      }).sort((first, second) => Date.parse(second.latestPickedAt) - Date.parse(first.latestPickedAt));
     },
     async savePick(recommendationSessionId: number, restaurantId: number) {
       const data = record(await authorizedRequest('/picks', { recommendationSessionId, restaurantId }));

@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="460" height="460" viewBox="0 0 460 460">
+  <defs><radialGradient id="home"><stop stop-color="#FAB47A" stop-opacity=".6"/><stop offset=".65" stop-color="#FAB47A" stop-opacity=".3"/><stop offset="1" stop-color="#FAB47A" stop-opacity="0"/></radialGradient></defs>
+  <circle cx="230" cy="230" r="230" fill="url(#home)"/>
+</svg>

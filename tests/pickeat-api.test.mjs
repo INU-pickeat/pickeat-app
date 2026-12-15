@@ -208,3 +208,33 @@ test('로그아웃 후 재실행하면 서버 연결 여부에 관계없이 로�
     reopened.check();
   }
 });
+
+
+test('최근 Pick을 인증된 기간별 요청으로 조회하고 가장 최근 선택부터 정렬한다', async () => {
+  const first = { restaurantId: 23, restaurantName: '먼저 고른 식당', pickCount: 1,
+    latestPickedAt: '2026-12-14T14:59:00Z', representativeImageUrl: null };
+  const last = { restaurantId: 51, restaurantName: '다시 고른 식당', pickCount: 2, foodCategory: 'KOREAN',
+    latestPickedAt: '2026-12-14T15:01:00Z', representativeImageUrl: '/api/v1/restaurants/51/photo' };
+  const week = { path: '/me/picks?period=week', token: firstTokens.accessToken };
+  const month = { path: '/me/picks?period=month', token: firstTokens.accessToken };
+  const { api, check } = fixture([
+    login,
+    { path: '/me', token: firstTokens.accessToken, data: { nickname: ' 픽잇 ' } },
+    { ...week, data: { restaurants: [first, last] } },
+    { ...month, status: 503, data: {} },
+    { ...month, data: { restaurants: [] } },
+    { ...month, data: { restaurants: [{ ...first, latestPickedAt: null }] } },
+  ]);
+  await api.login(login.body.email, login.body.password);
+  assert.equal(await api.getNickname(), '픽잇');
+  const sorted = await api.getMyPicks('week');
+  assert.deepEqual(sorted.map(({ restaurantId, pickCount }) => ({ restaurantId, pickCount })), [
+    { restaurantId: 51, pickCount: 2 }, { restaurantId: 23, pickCount: 1 },
+  ]);
+  assert.equal(sorted[0].representativeImageUrl, 'https://pickeat.test/api/v1/restaurants/51/photo');
+  assert.equal(sorted[1].representativeImageUrl, undefined);
+  await assert.rejects(api.getMyPicks('month'), { status: 503 });
+  assert.deepEqual(await api.getMyPicks('month'), []);
+  await assert.rejects(api.getMyPicks('month'), /최근 Pick을 불러오지 못했어요/);
+  check();
+});

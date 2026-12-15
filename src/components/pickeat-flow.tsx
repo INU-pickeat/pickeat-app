@@ -1,7 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { BackHandler, Platform } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { ApiError, createPickeatApi, type SelectedLocation } from '@/api/pickeat';
+import { ApiError, createPickeatApi, type PickPeriod, type SelectedLocation } from '@/api/pickeat';
 import { sessionStore } from '@/api/session-store';
+import { HomePicks } from '@/components/home-picks';
+import { RestaurantDetail } from '@/components/restaurant-detail';
 import { LoginScreen } from '@/components/login-screen';
 import { LocationPicker } from '@/components/location-picker';
 import { RecommendationFlow } from '@/components/recommendation-flow';
@@ -12,6 +16,9 @@ const expiredMessage = '로그인이 만료되었어요. 다시 로그인해주�
 export default function PickeatFlow() {
   const [api] = useState(() => createPickeatApi(undefined, undefined, sessionStore));
   const [session, setSession] = useState<SessionState>('checking');
+  const [screen, setScreen] = useState<'home' | 'recent' | 'location'>('home');
+  const [period, setPeriod] = useState<PickPeriod>('week');
+  const [restaurantId, setRestaurantId] = useState<number>();
   const [location, setLocation] = useState<SelectedLocation>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -47,11 +54,27 @@ export default function PickeatFlow() {
     }
   }
 
-  function expireSession() {
-    setSession('signedOut');
+  const goHome = useCallback(() => {
+    setScreen('home');
+    setRestaurantId(undefined);
     setLocation(undefined);
+  }, []);
+
+  const expireSession = useCallback(() => {
+    goHome();
+    setSession('signedOut');
     setError(expiredMessage);
-  }
+  }, [goHome]);
+
+  useEffect(() => {
+    if (Platform.OS !== 'android' || session !== 'signedIn' || screen !== 'recent') return;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (restaurantId) setRestaurantId(undefined);
+      else goHome();
+      return true;
+    });
+    return () => subscription.remove();
+  }, [goHome, restaurantId, screen, session]);
 
   async function login(email: string, password: string) {
     if (locked.current) return;
@@ -88,7 +111,7 @@ export default function PickeatFlow() {
     setError('');
     try {
       await api.logout();
-      setLocation(undefined);
+      goHome();
       setSession('signedOut');
     } catch {
       setError('저장된 로그인 정보를 지우지 못했어요. 다시 시도해주세요.');
@@ -99,11 +122,29 @@ export default function PickeatFlow() {
   }
 
   if (session === 'signedIn') {
-    return location
-      ? <RecommendationFlow api={api} location={location} onChangeLocation={() => setLocation(undefined)}
-          onSessionExpired={expireSession} />
-      : <LocationPicker api={api} onSelect={setLocation} onBack={logout}
-          logoutBusy={busy} logoutError={error} onSessionExpired={expireSession} />;
+    if (restaurantId) {
+      return (
+        <SafeAreaView style={{ flex: 1, backgroundColor: '#FFFDF8' }}>
+          <RestaurantDetail key={restaurantId} id={restaurantId} load={api.getRestaurantDetails}
+            onBack={() => setRestaurantId(undefined)} />
+        </SafeAreaView>
+      );
+    }
+    if (location) {
+      return <RecommendationFlow api={api} location={location} onChangeLocation={() => setLocation(undefined)}
+        onHome={goHome} onSessionExpired={expireSession} />;
+    }
+    if (screen === 'location') {
+      return <LocationPicker api={api} onSelect={setLocation} onBack={goHome} onSessionExpired={expireSession} />;
+    }
+    return <HomePicks key={screen} screen={screen} api={api} period={screen === 'home' ? 'week' : period}
+      onPeriod={setPeriod} onHome={goHome} onRecent={() => {
+        if (locked.current || screen === 'recent') return;
+        setPeriod('week');
+        setScreen('recent');
+      }}
+      onDetail={setRestaurantId} onStart={() => setScreen('location')} onLogout={logout}
+      onSessionExpired={expireSession} logoutBusy={busy} logoutError={error} />;
   }
 
   return <LoginScreen phase={session} error={error} busy={busy} onLogin={login}

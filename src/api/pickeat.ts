@@ -54,6 +54,7 @@ export type RestaurantDetails = {
   category?: string;
   address?: string;
   openingHoursText?: string;
+  features?: string[];
   hours: { day: string; time: string }[];
   phone?: string;
   review?: string;
@@ -108,6 +109,11 @@ export function notificationsInPeriod(items: LikeNotification[], period: PickPer
 export type NavigationLinks = { naverMapUrl?: string; kakaoMapUrl?: string };
 export type Coordinates = { latitude: number; longitude: number };
 export type SelectedLocation = Coordinates & { name: string };
+export type DiscoverySpot = {
+  slug: string;
+  name: string;
+  restaurants: { id: number; name: string; rank: number; category?: string; image?: string }[];
+};
 type SearchPlace = { restaurantId: number; name: string; address: string | null };
 type Tokens = { accessToken: string; refreshToken: string };
 
@@ -335,6 +341,13 @@ export function createPickeatApi(baseUrl = apiBaseUrl, fetcher: typeof fetch = f
     return { memberId, nickname, bio: bio ?? '', profileImageUrl: httpsUrl(profileImageUrl, baseUrl) };
   }
 
+  /** 공통 탐색 스팟 조회 */
+  async function requestDiscoverySpots(): Promise<unknown[]> {
+    const { spots } = record(await request('/discovery-spots'));
+    if (!Array.isArray(spots)) throw new ApiError('장소 목록을 확인할 수 없습니다. 다시 시도해 주세요.');
+    return spots;
+  }
+
   return {
     login(email: string, password: string) {
       return serialize(async () => {
@@ -363,11 +376,41 @@ export function createPickeatApi(baseUrl = apiBaseUrl, fetcher: typeof fetch = f
         if (token) await request('/auth/logout', { refreshToken: token }).catch(() => {});
       });
     },
+    /** 지역과 식당의 노출 순서 변환 */
+    async getDiscoverySpots(): Promise<DiscoverySpot[]> {
+      const ordered = (items: unknown[]) =>
+        items
+          .map(record)
+          .sort(
+            (first, second) =>
+              (typeof first.displayOrder === 'number' ? first.displayOrder : Number.MAX_SAFE_INTEGER) -
+              (typeof second.displayOrder === 'number' ? second.displayOrder : Number.MAX_SAFE_INTEGER),
+          );
+      const categories = { ...foodCategories, CAFE_DESSERT: '커피·디저트', PUB_BAR: '펍·와인·술집' };
+      return ordered(await requestDiscoverySpots()).flatMap(({ regionCode, regionName, restaurants }) => {
+        const code = nonempty(regionCode);
+        const name = nonempty(regionName);
+        if (!code || !name) return [];
+        const items = ordered(Array.isArray(restaurants) ? restaurants : []).flatMap((item) => {
+          const { restaurantId, name, foodCategory, representativeImageUrl } = item;
+          if (!isId(restaurantId) || typeof name !== 'string') return [];
+          const category = nonempty(foodCategory);
+          return [
+            {
+              id: restaurantId,
+              name,
+              category: category && (Object.hasOwn(categories, category) ? categories[category as FoodCategory] : category),
+              image: httpsUrl(representativeImageUrl, baseUrl),
+            },
+          ];
+        });
+        return [{ slug: code.toLowerCase(), name, restaurants: items.map((item, index) => ({ ...item, rank: index + 1 })) }];
+      });
+    },
     async searchPlaces(query: string): Promise<SearchPlace[]> {
       const term = searchText(query);
       if (!term) return [];
-      const { spots } = record(await request('/discovery-spots'));
-      if (!Array.isArray(spots)) throw new ApiError('장소 목록을 확인할 수 없습니다. 다시 시도해 주세요.');
+      const spots = await requestDiscoverySpots();
       const matches = new Map<number, SearchPlace>();
       for (const value of spots) {
         const { regionName, restaurants } = record(value);
@@ -405,6 +448,16 @@ export function createPickeatApi(baseUrl = apiBaseUrl, fetcher: typeof fetch = f
           ];
       const images = [...new Set(candidates.map(photo).filter((url): url is string => !!url))].slice(0, 3);
       const category = nonempty(data.foodCategory);
+      const features = [
+        ['suitableForDate', '데이트'],
+        ['suitableForFamily', '가족과 함께'],
+        ['suitableForChildren', '아이와 함께'],
+        ['suitableForSolo', '혼밥'],
+        ['suitableForGroup', '단체'],
+        ['suitableForDogs', '반려견과 함께'],
+      ]
+        .filter(([key]) => data[key] === true)
+        .map(([, label]) => label);
       const hours = Array.isArray(data.hours)
         ? data.hours.flatMap((value) => {
             const { day, time } = record(value);
@@ -426,6 +479,7 @@ export function createPickeatApi(baseUrl = apiBaseUrl, fetcher: typeof fetch = f
         id,
         name,
         category: category ? (foodCategories[category as FoodCategory] ?? category) : undefined,
+        ...(features.length ? { features } : {}),
         address: nonempty(data.address),
         openingHoursText: nonempty(data.openingHoursText),
         hours,

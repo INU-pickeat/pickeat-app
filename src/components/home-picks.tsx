@@ -78,6 +78,7 @@ export function HomePicks({
   onHome,
   onRecent,
   onProfile,
+  onNotifications,
   onDetail,
   onStart,
   initialNickname,
@@ -92,6 +93,7 @@ export function HomePicks({
   onDetail: (id: number) => void;
   onStart: () => void;
   onProfile: () => void;
+  onNotifications: () => void;
   initialNickname?: string;
   onSessionExpired: () => void;
 }) {
@@ -101,7 +103,6 @@ export function HomePicks({
   const [state, setState] = useState<LoadState>();
   const [attempt, setAttempt] = useState(0);
   const [filterOpen, setFilterOpen] = useState(false);
-  const [showNotificationNotice, setShowNotificationNotice] = useState(false);
 
   useEffect(() => {
     if (!isHome) return;
@@ -161,21 +162,10 @@ export function HomePicks({
             <>
               <View style={styles.header}>
                 <Image source={logo} style={styles.logo} contentFit="contain" accessibilityLabel="Pickeat 로고" />
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="알림"
-                  accessibilityState={{ expanded: showNotificationNotice }}
-                  onPress={() => setShowNotificationNotice((visible) => !visible)}
-                  hitSlop={10}
-                >
+                <Pressable accessibilityRole="button" accessibilityLabel="알림" onPress={onNotifications} hitSlop={10}>
                   <Image source={notificationIcon} style={styles.icon} contentFit="contain" accessible={false} />
                 </Pressable>
               </View>
-              {showNotificationNotice && (
-                <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.notificationNotice}>
-                  알림 기능은 준비 중이에요.
-                </Text>
-              )}
               <View style={styles.hero}>
                 <View style={styles.greetingBlock}>
                   <Text accessibilityRole="header" style={styles.greeting}>

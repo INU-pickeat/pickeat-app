@@ -69,6 +69,28 @@ export type RecentPick = {
   representativeImageUrl?: string;
 };
 
+export type LikeNotification = {
+  reviewId: number;
+  restaurantName: string;
+  actorNickname: string;
+  actorProfileImageUrl?: string;
+  message: string;
+  createdAt: string;
+};
+export type NotificationReview = {
+  restaurantName: string;
+  content?: string;
+  image?: string;
+  companionType?: string;
+  foodCategory?: string;
+};
+
+/** 조회 기간에 해당하는 알림 */
+export function notificationsInPeriod(items: LikeNotification[], period: PickPeriod, loadedAt: number) {
+  const cutoff = loadedAt - (period === 'week' ? 7 : 30) * 86400000;
+  return items.filter((item) => Date.parse(item.createdAt) >= cutoff);
+}
+
 export type NavigationLinks = { naverMapUrl?: string; kakaoMapUrl?: string };
 export type Coordinates = { latitude: number; longitude: number };
 export type SelectedLocation = Coordinates & { name: string };
@@ -79,10 +101,13 @@ export class ApiError extends Error {
   readonly status?: number;
   readonly code?: string;
 
-  constructor(message: string, status?: number, code?: string) {
+  readonly serverMessage?: string;
+
+  constructor(message: string, status?: number, code?: string, serverMessage?: string) {
     super(message);
     this.status = status;
     this.code = code;
+    this.serverMessage = serverMessage;
   }
 }
 
@@ -206,8 +231,8 @@ export function createPickeatApi(baseUrl = apiBaseUrl, fetcher: typeof fetch = f
       });
       const data: unknown = await response.json().catch(() => undefined);
       if (!response.ok) {
-        const { code } = record(data);
-        throw new ApiError('요청에 실패했습니다. 다시 시도해 주세요.', response.status, typeof code === 'string' ? code : undefined);
+        const { code, message } = record(data);
+        throw new ApiError('요청에 실패했습니다. 다시 시도해 주세요.', response.status, nonempty(code), nonempty(message));
       }
       return data;
     } catch (error) {
@@ -432,6 +457,41 @@ export function createPickeatApi(baseUrl = apiBaseUrl, fetcher: typeof fetch = f
     async getNickname() {
       const { nickname } = record(await authorizedRequest('/me'));
       return nonempty(nickname);
+    },
+    /** 내 기록 좋아요 알림 조회 */
+    async getNotifications(): Promise<LikeNotification[]> {
+      const { notifications } = record(await authorizedRequest('/me/notifications'));
+      if (!Array.isArray(notifications)) throw new ApiError('알림을 불러오지 못했어요.');
+      return notifications.flatMap((item) => {
+        const { type, reviewId, restaurantName, actorNickname, actorProfileImageUrl, message, createdAt } = record(item);
+        if (
+          type !== 'REVIEW_LIKE' ||
+          !isId(reviewId) ||
+          typeof restaurantName !== 'string' ||
+          typeof actorNickname !== 'string' ||
+          typeof message !== 'string' ||
+          typeof createdAt !== 'string' ||
+          !Number.isFinite(Date.parse(createdAt))
+        )
+          return [];
+        return [
+          { reviewId, restaurantName, actorNickname, message, createdAt, actorProfileImageUrl: httpsUrl(actorProfileImageUrl, baseUrl) },
+        ];
+      });
+    },
+    /** 알림의 기록 상세 조회 */
+    async getNotificationReview(id: number): Promise<NotificationReview> {
+      const data = record(await authorizedRequest(`/reviews/${id}`));
+      if (String(data.reviewId) !== String(id) || typeof data.restaurantName !== 'string') {
+        throw new ApiError('기록을 불러오지 못했어요.');
+      }
+      return {
+        restaurantName: data.restaurantName,
+        content: typeof data.content === 'string' ? data.content : undefined,
+        image: httpsUrl(Array.isArray(data.imageUrls) ? data.imageUrls[0] : undefined, baseUrl),
+        companionType: nonempty(data.companionType),
+        foodCategory: nonempty(data.foodCategory),
+      };
     },
     async getMyPicks(period: PickPeriod): Promise<RecentPick[]> {
       const { restaurants } = record(await authorizedRequest(`/me/picks?period=${period}`));

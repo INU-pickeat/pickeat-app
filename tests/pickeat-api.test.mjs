@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createPickeatApi, maxProfilePhotoBytes, profilePhotoType } from '../src/api/pickeat.ts';
+import { createPickeatApi, maxProfilePhotoBytes, notificationsInPeriod, profilePhotoType } from '../src/api/pickeat.ts';
 
 const base = 'https://pickeat.test/api/';
 const input = { latitude: 37.5764, longitude: 127.0015, foodCategories: ['KOREAN'], companionType: 'SOLO' };
@@ -354,4 +354,54 @@ test('프로필 사진 형식은 실제 바이트로 확인하고 5MB 초과는 
   assert.equal(profilePhotoType(new TextEncoder().encode('RIFF0000WEBP').buffer), 'image/webp');
   assert.throws(() => profilePhotoType(new TextEncoder().encode('GIF89a').buffer), /JPEG, PNG 또는 WebP/);
   assert.throws(() => profilePhotoType(new ArrayBuffer(maxProfilePhotoBytes + 1)), /5MB/);
+});
+
+test('알림은 서버 순서를 유지하고 7일·30일 경계에 맞는 좋아요만 표시한다', async () => {
+  const now = Date.parse('2026-12-15T12:00:00Z');
+  const item = {
+    type: 'REVIEW_LIKE',
+    restaurantName: '테스트 식당',
+    actorNickname: '픽잇',
+    message: '픽잇님이 회원님의 기록을 좋아해요',
+    actorProfileImageUrl: '/photos/profile.png',
+  };
+  const notifications = [
+    { ...item, reviewId: 31, createdAt: '2026-12-15T12:00:00Z' },
+    { ...item, reviewId: 20, createdAt: '2026-12-08T12:00:00Z' },
+    { ...item, reviewId: 18, createdAt: '2026-11-15T12:00:00Z' },
+    { ...item, reviewId: 17, createdAt: '2026-11-15T11:59:59Z' },
+    { ...item, reviewId: 9, type: 'UNKNOWN', createdAt: '2026-12-15T12:00:00Z' },
+  ];
+  const get = { path: '/me/notifications', token: firstTokens.accessToken };
+  const { api, check } = fixture([
+    login,
+    { ...get, status: 503, data: { message: '잠시 후 다시 시도해주세요.' } },
+    { ...get, data: { notifications } },
+    {
+      path: '/reviews/31',
+      token: firstTokens.accessToken,
+      data: {
+        reviewId: 31,
+        restaurantName: item.restaurantName,
+        content: '좋았어요.',
+        imageUrls: ['/photos/review.png'],
+      },
+    },
+    { ...get, data: { notifications: [] } },
+  ]);
+  await api.login(login.body.email, login.body.password);
+  await assert.rejects(api.getNotifications(), { status: 503, serverMessage: '잠시 후 다시 시도해주세요.' });
+  const rows = await api.getNotifications();
+  assert.deepEqual(
+    notificationsInPeriod(rows, 'week', now).map(({ reviewId }) => reviewId),
+    [31, 20],
+  );
+  assert.deepEqual(
+    notificationsInPeriod(rows, 'month', now).map(({ reviewId }) => reviewId),
+    [31, 20, 18],
+  );
+  assert.equal(rows[0].actorProfileImageUrl, 'https://pickeat.test/photos/profile.png');
+  assert.equal((await api.getNotificationReview(31)).image, 'https://pickeat.test/photos/review.png');
+  assert.deepEqual(await api.getNotifications(), []);
+  check();
 });

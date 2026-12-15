@@ -16,7 +16,6 @@ export const styles = StyleSheet.create({
   homeGlow: { position: 'absolute', top: -160, left: -160, width: 460, height: 460 },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 26, marginBottom: 32 },
   logo: { width: 88, height: 26 },
-  notificationNotice: { ...regular, color: ink, fontSize: 14, lineHeight: 20, textAlign: 'right', marginBottom: 16 },
   link: { ...medium, color: '#FF8839', fontSize: 12, lineHeight: 18 },
   hero: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 32 },
   greetingBlock: { flex: 1 },

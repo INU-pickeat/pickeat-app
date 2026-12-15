@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BackHandler, Platform } from 'react-native';
+import { BackHandler, Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ApiError, createPickeatApi, type PickPeriod, type SelectedLocation } from '@/api/pickeat';
 import { sessionStore } from '@/api/session-store';
+import { ExploreScreen } from '@/components/discovery';
 import { HistoryScreen } from '@/components/history-screen';
 import { HomePicks } from '@/components/home-picks';
 import { RestaurantDetail } from '@/components/restaurant-detail';
@@ -20,9 +21,10 @@ const expiredMessage = '로그인이 만료되었어요. 다시 로그인해주�
 export default function PickeatFlow() {
   const [api] = useState(() => createPickeatApi(undefined, undefined, sessionStore));
   const [session, setSession] = useState<SessionState>('checking');
-  const [screen, setScreen] = useState<'home' | 'recent' | 'location' | 'profile' | 'notifications' | 'history'>('home');
+  const [screen, setScreen] = useState<'home' | 'recent' | 'location' | 'profile' | 'notifications' | 'history' | 'explore'>('home');
   const [nickname, setNickname] = useState<string>();
   const [period, setPeriod] = useState<PickPeriod>('week');
+  const [region, setRegion] = useState<string>();
   const [restaurantId, setRestaurantId] = useState<number>();
   const [location, setLocation] = useState<SelectedLocation>();
   const [busy, setBusy] = useState(false);
@@ -66,6 +68,7 @@ export default function PickeatFlow() {
 
   const goHome = useCallback(() => {
     setScreen('home');
+    setRegion(undefined);
     setRestaurantId(undefined);
     setLocation(undefined);
   }, []);
@@ -78,7 +81,11 @@ export default function PickeatFlow() {
   }, [goHome]);
 
   useEffect(() => {
-    if (Platform.OS !== 'android' || session !== 'signedIn' || (screen !== 'recent' && screen !== 'notifications' && screen !== 'history'))
+    if (
+      Platform.OS !== 'android' ||
+      session !== 'signedIn' ||
+      (screen !== 'recent' && screen !== 'notifications' && screen !== 'history' && screen !== 'explore')
+    )
       return;
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
       if (restaurantId) setRestaurantId(undefined);
@@ -143,6 +150,32 @@ export default function PickeatFlow() {
   }
 
   if (session === 'signedIn') {
+    if (screen === 'explore') {
+      if (!region) return null;
+      return (
+        <View style={styles.explore}>
+          <ExploreScreen
+            key={region}
+            region={region}
+            api={api}
+            onHome={goHome}
+            onRestaurant={setRestaurantId}
+            detailOpen={restaurantId != null}
+          />
+          {restaurantId != null && (
+            <SafeAreaView style={styles.exploreDetail}>
+              <RestaurantDetail
+                key={restaurantId}
+                id={restaurantId}
+                load={api.getRestaurantDetails}
+                onBack={() => setRestaurantId(undefined)}
+                discovery
+              />
+            </SafeAreaView>
+          )}
+        </View>
+      );
+    }
     if (restaurantId) {
       return (
         <SafeAreaView style={{ flex: 1, backgroundColor: '#FFFDF8' }}>
@@ -209,6 +242,10 @@ export default function PickeatFlow() {
         onHistory={() => setScreen('history')}
         onProfile={() => setScreen('profile')}
         onNotifications={() => setScreen('notifications')}
+        onRegion={(slug) => {
+          setRegion(slug);
+          setScreen('explore');
+        }}
         onDetail={setRestaurantId}
         onStart={() => setScreen('location')}
         initialNickname={nickname}
@@ -219,3 +256,8 @@ export default function PickeatFlow() {
 
   return <LoginScreen phase={session} error={error} busy={busy} onLogin={login} onRetry={retryRestore} onDiscard={logout} />;
 }
+
+const styles = StyleSheet.create({
+  explore: { flex: 1 },
+  exploreDetail: { ...StyleSheet.absoluteFill, backgroundColor: '#FFFDF8' },
+});

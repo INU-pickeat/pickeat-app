@@ -6,6 +6,7 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ApiError, foodCategories, type createPickeatApi, type FoodCategory, type PickPeriod, type RecentPick } from '@/api/pickeat';
+import { DiscoveryRegions } from '@/components/discovery';
 import { BottomNav } from '@/components/bottom-nav';
 import { styles } from '@/components/home-picks.styles';
 
@@ -80,13 +81,14 @@ export function HomePicks({
   onHistory,
   onProfile,
   onNotifications,
+  onRegion,
   onDetail,
   onStart,
   initialNickname,
   onSessionExpired,
 }: {
   screen: 'home' | 'recent';
-  api: Pick<ReturnType<typeof createPickeatApi>, 'getMyPicks' | 'getNickname'>;
+  api: Pick<ReturnType<typeof createPickeatApi>, 'getMyPicks' | 'getNickname' | 'getDiscoverySpots'>;
   period: PickPeriod;
   onPeriod: (period: PickPeriod) => void;
   onHome: () => void;
@@ -96,6 +98,7 @@ export function HomePicks({
   onStart: () => void;
   onProfile: () => void;
   onNotifications: () => void;
+  onRegion: (slug: string) => void;
   initialNickname?: string;
   onSessionExpired: () => void;
 }) {
@@ -275,6 +278,7 @@ export function HomePicks({
               ))}
             </View>
           )}
+          {isHome && <DiscoveryRegions api={api} onRegion={onRegion} />}
         </ScrollView>
         <BottomNav active="home" onHome={onHome} onHistory={onHistory} onProfile={onProfile} />
       </View>

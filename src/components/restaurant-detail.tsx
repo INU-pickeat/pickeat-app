@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
 import { useEffect, useState } from 'react';
-import { Linking, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Linking, Platform, Pressable, ScrollView, Share, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 
 import { ApiError, type NavigationLinks, type RestaurantDetails } from '@/api/pickeat';
 import { RecommendationAction } from '@/components/recommendation-ui';
@@ -18,6 +18,7 @@ export function RestaurantDetail({
   onSave,
   saving = false,
   blocked = false,
+  discovery = false,
   feedback,
 }: {
   id: number;
@@ -27,6 +28,7 @@ export function RestaurantDetail({
   onSave?: (name: string) => void;
   saving?: boolean;
   blocked?: boolean;
+  discovery?: boolean;
   feedback?: string;
 }) {
   const [restaurant, setRestaurant] = useState<RestaurantDetails>();
@@ -34,6 +36,7 @@ export function RestaurantDetail({
   const [attempt, setAttempt] = useState(0);
   const [hoursOpen, setHoursOpen] = useState(false);
   const [failed, setFailed] = useState<string[]>([]);
+  const [discoveryFeedback, setDiscoveryFeedback] = useState('');
   const [photoIndex, setPhotoIndex] = useState(0);
   const { height } = useWindowDimensions();
 
@@ -53,6 +56,27 @@ export function RestaurantDetail({
       active = false;
     };
   }, [id, load, attempt]);
+
+  /** 탐색 식당의 웹 링크 공유 */
+  async function shareRestaurant() {
+    const url = `https://www.pickeat.kr/restaurant/${id}`;
+    const title = `${restaurant?.name ?? ''} 맛집 정보`;
+    setDiscoveryFeedback('');
+    try {
+      if (Platform.OS !== 'web') {
+        await Share.share(Platform.OS === 'ios' ? { message: title, url } : { title, message: `${title}\n${url}` });
+      } else if (navigator.share) {
+        await navigator.share({ title, url });
+      } else if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(url);
+        setDiscoveryFeedback('상세 페이지 링크를 복사했어요.');
+      } else {
+        setDiscoveryFeedback('구현 예정입니다.');
+      }
+    } catch (failure) {
+      if (!(failure instanceof Error && failure.name === 'AbortError')) setDiscoveryFeedback(`공유 링크: ${url}`);
+    }
+  }
 
   if (!restaurant) {
     return (
@@ -122,7 +146,9 @@ export function RestaurantDetail({
             <Text accessibilityRole="header" style={styles.title}>
               {restaurant.name}
             </Text>
-            <Text style={styles.meta}>{[companion, restaurant.category].filter(Boolean).join(' / ')}</Text>
+            <Text style={styles.meta}>
+              {[...(discovery ? (restaurant.features ?? []) : [companion]), restaurant.category].filter(Boolean).join(' / ')}
+            </Text>
           </View>
           {!!(review || restaurant.reviewError) && (
             <View style={styles.review}>
@@ -176,6 +202,23 @@ export function RestaurantDetail({
             )}
           </View>
         </ScrollView>
+        {discovery && (
+          <View style={styles.footer}>
+            {!!discoveryFeedback && (
+              <Text accessibilityLiveRegion="polite" style={[styles.info, styles.center]}>
+                {discoveryFeedback}
+              </Text>
+            )}
+            <View style={styles.discoveryActions}>
+              <Pressable accessibilityRole="button" onPress={() => setDiscoveryFeedback('구현 예정입니다.')} style={styles.discoveryButton}>
+                <Text style={styles.discoveryLabel}>pick 지도에 저장</Text>
+              </Pressable>
+              <Pressable accessibilityRole="button" onPress={shareRestaurant} style={styles.discoveryButton}>
+                <Text style={styles.discoveryLabel}>친구에게 공유</Text>
+              </Pressable>
+            </View>
+          </View>
+        )}
         {onSave && (
           <View style={styles.footer}>
             {!!feedback && (
@@ -322,6 +365,17 @@ const styles = StyleSheet.create({
   hours: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 8 },
   hoursRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 16 },
   phone: { flexDirection: 'row', alignItems: 'center', gap: 24 },
+  discoveryActions: { flexDirection: 'row', gap: 12 },
+  discoveryButton: {
+    flex: 1,
+    borderRadius: 999,
+    minHeight: 37,
+    backgroundColor: '#FF9639',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 8,
+  },
+  discoveryLabel: { fontFamily: 'Pretendard-Bold', color: '#FFFFFF', fontSize: 14, lineHeight: 21 },
   footer: { paddingHorizontal: 32, paddingTop: 12, paddingBottom: 24, gap: 8 },
   overlay: { ...StyleSheet.absoluteFill, backgroundColor: '#0008', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24 },
   dialog: { width: '100%', maxWidth: 384, borderRadius: 24, padding: 24, gap: 12, backgroundColor: '#FFFDF8' },

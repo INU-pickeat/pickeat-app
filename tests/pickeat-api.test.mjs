@@ -472,3 +472,43 @@ test('제외에는 기존 세션을 쓰고 반경 변경 뒤 Pick에는 새 세�
   assert.equal(await api.savePick(result.sessionId, details.id), 55);
   check();
 });
+
+test('탐색 지역과 식당은 서버의 노출 순서로 표시하고 위치 검색 계약도 유지한다', async () => {
+  const first = {
+    restaurantId: 23,
+    name: '먼저 보여줄 식당',
+    displayOrder: 1,
+    foodCategory: 'CAFE_DESSERT',
+    representativeImageUrl: '/images/discovery/first.jpg',
+    address: '서울 혜화',
+  };
+  const second = { restaurantId: 24, name: '두 번째 식당', displayOrder: 2 };
+  const discovery = {
+    path: '/discovery-spots',
+    data: {
+      spots: [
+        { regionCode: 'SINSA', regionName: '신사', displayOrder: 2, restaurants: [] },
+        { regionCode: 'HYEHWA', regionName: '혜화', displayOrder: 1, restaurants: [second, first] },
+      ],
+    },
+  };
+  const { api, check } = fixture([discovery, discovery, { ...discovery, data: { spots: [] } }, { ...discovery, status: 503 }]);
+  const spots = await api.getDiscoverySpots();
+  assert.deepEqual(
+    spots.map(({ slug }) => slug),
+    ['hyehwa', 'sinsa'],
+  );
+  assert.deepEqual(
+    spots[0].restaurants.map(({ id, rank }) => [id, rank]),
+    [
+      [23, 1],
+      [24, 2],
+    ],
+  );
+  assert.equal(spots[0].restaurants[0].category, '커피·디저트');
+  assert.equal(spots[0].restaurants[0].image, 'https://pickeat.test/images/discovery/first.jpg');
+  assert.deepEqual(await api.searchPlaces('서울 혜화'), [{ restaurantId: 23, name: first.name, address: first.address }]);
+  assert.deepEqual(await api.getDiscoverySpots(), []);
+  await assert.rejects(api.getDiscoverySpots(), { status: 503 });
+  check();
+});

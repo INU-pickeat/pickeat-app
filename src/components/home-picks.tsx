@@ -1,20 +1,21 @@
 import { useFonts } from 'expo-font';
 import { Image } from 'expo-image';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { ApiError, foodCategories, type createPickeatApi, type FoodCategory, type PickPeriod, type RecentPick } from '@/api/pickeat';
+import { ApiError, type createPickeatApi, type PickPeriod, type RecentPick } from '@/api/pickeat';
 import { DiscoveryRegions } from '@/components/discovery';
+import { PickCard } from '@/components/pick-card';
 import { BottomNav } from '@/components/bottom-nav';
+import { CancelPickDialog, SwipeableRecentPick } from '@/components/recent-pick-cancel';
 import { styles } from '@/components/home-picks.styles';
 
 const notificationIcon = require('@/assets/images/home/notification.svg');
 const logo = require('@/assets/images/home/pickeat_logo.svg');
 const character = require('@/assets/images/home/home_character.png');
 const backIcon = require('@/assets/images/location/back.svg');
-const thumbnail = require('@/assets/images/recommendation/thumbnail_default.png');
 const buttonBackground = require('@/assets/images/home/start-gradient.svg');
 const homeGlow = require('@/assets/images/home/home-glow.svg');
 const listGlow = require('@/assets/images/home/list-glow.svg');
@@ -26,49 +27,13 @@ const fonts = {
 };
 const periods = { week: '일주일 기준', month: '30일 기준' };
 const options = ['week', 'month'] as const;
-const dayFormat = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric' });
 const fullDateFormat = new Intl.DateTimeFormat('ko-KR', {
   timeZone: 'Asia/Seoul',
   year: 'numeric',
   month: 'long',
   day: 'numeric',
 });
-const categoryNames: Record<string, string> = {
-  ...foodCategories,
-  CAFE_DESSERT: '커피·디저트',
-  PUB_BAR: '펍·와인·술집',
-} satisfies Record<FoodCategory, string>;
 type LoadState = { period: PickPeriod; restaurants: RecentPick[]; error?: string };
-
-function PickCard({ pick, onPress }: { pick: RecentPick; onPress: () => void }) {
-  const [failedUrl, setFailedUrl] = useState<string>();
-  const url = pick.representativeImageUrl;
-  const category =
-    pick.foodCategory && (Object.hasOwn(categoryNames, pick.foodCategory) ? categoryNames[pick.foodCategory] : pick.foodCategory);
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel={pick.restaurantName} onPress={onPress} style={styles.card}>
-      <View style={styles.cardBody}>
-        <Text numberOfLines={1} style={styles.cardTitle}>
-          {pick.restaurantName}
-        </Text>
-        <View style={styles.cardMeta}>
-          {!!category && <Text style={styles.metaText}>{category}</Text>}
-          <Text style={styles.metaText}>{dayFormat.format(new Date(pick.latestPickedAt))}</Text>
-          <Text style={styles.metaText}>{pick.pickCount}번째 선택</Text>
-        </View>
-      </View>
-      <View style={styles.photoFrame}>
-        <Image
-          source={url && url !== failedUrl ? url : thumbnail}
-          style={styles.fill}
-          contentFit="cover"
-          accessible={false}
-          onError={() => setFailedUrl(url)}
-        />
-      </View>
-    </Pressable>
-  );
-}
 
 /** 홈과 최근 Pick 표시 */
 export function HomePicks({
@@ -88,7 +53,7 @@ export function HomePicks({
   onSessionExpired,
 }: {
   screen: 'home' | 'recent';
-  api: Pick<ReturnType<typeof createPickeatApi>, 'getMyPicks' | 'getNickname' | 'getDiscoverySpots'>;
+  api: Pick<ReturnType<typeof createPickeatApi>, 'getMyPicks' | 'getNickname' | 'getDiscoverySpots' | 'deleteRestaurantPicks'>;
   period: PickPeriod;
   onPeriod: (period: PickPeriod) => void;
   onHome: () => void;
@@ -108,6 +73,10 @@ export function HomePicks({
   const [state, setState] = useState<LoadState>();
   const [attempt, setAttempt] = useState(0);
   const [filterOpen, setFilterOpen] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<number>();
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
+  const deleteLock = useRef(false);
 
   useEffect(() => {
     if (!isHome) return;
@@ -139,6 +108,43 @@ export function HomePicks({
       active = false;
     };
   }, [api, period, attempt, onSessionExpired]);
+
+  function reloadPicks() {
+    setState(undefined);
+    setAttempt((previous) => previous + 1);
+  }
+
+  function closeDelete() {
+    if (deleteLock.current) return;
+    setDeleteTarget(undefined);
+    setDeleteError('');
+  }
+
+  /** 식당별 취소 및 현재 기간 재조회 */
+  async function confirmDelete() {
+    if (deleteTarget == null || deleteLock.current) return;
+    deleteLock.current = true;
+    setDeleting(true);
+    setDeleteError('');
+    try {
+      await api.deleteRestaurantPicks(deleteTarget);
+      setDeleteTarget(undefined);
+      reloadPicks();
+    } catch (failure) {
+      if (failure instanceof ApiError && failure.status === 401) {
+        onSessionExpired();
+      } else if (failure instanceof ApiError && failure.status === 409) {
+        setDeleteError(failure.serverMessage || '기록을 작성한 Pick만 남아 있어요. 기록을 먼저 삭제해주세요.');
+      } else if (failure instanceof ApiError && failure.status === 404) {
+        setDeleteError(failure.serverMessage || '삭제할 Pick이 없어요.');
+      } else {
+        setDeleteError((failure instanceof ApiError && failure.serverMessage) || 'Pick을 삭제하지 못했어요. 다시 시도해주세요.');
+      }
+    } finally {
+      deleteLock.current = false;
+      setDeleting(false);
+    }
+  }
 
   const result = state?.period === period ? state : undefined;
   const picks = result?.restaurants ?? [];
@@ -243,14 +249,7 @@ export function HomePicks({
                 {message}
               </Text>
               {!!result?.error && (
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => {
-                    setState(undefined);
-                    setAttempt((previous) => previous + 1);
-                  }}
-                  hitSlop={8}
-                >
+                <Pressable accessibilityRole="button" onPress={reloadPicks} hitSlop={8}>
                   <Text style={styles.retry}>다시 시도</Text>
                 </Pressable>
               )}
@@ -270,9 +269,24 @@ export function HomePicks({
                     {date}
                   </Text>
                   <View style={styles.cards}>
-                    {items.map((pick) => (
-                      <PickCard key={pick.restaurantId} pick={pick} onPress={() => onDetail(pick.restaurantId)} />
-                    ))}
+                    {items.map((pick) => {
+                      const reveal = () => {
+                        if (deleteLock.current || deleteTarget != null) return;
+                        setFilterOpen(false);
+                        setDeleteTarget(pick.restaurantId);
+                      };
+                      return (
+                        <SwipeableRecentPick
+                          key={pick.restaurantId}
+                          open={deleteTarget === pick.restaurantId}
+                          onReveal={reveal}
+                          onDetail={() => {
+                            if (!deleteLock.current && deleteTarget == null) onDetail(pick.restaurantId);
+                          }}
+                          pick={pick}
+                        />
+                      );
+                    })}
                   </View>
                 </View>
               ))}
@@ -282,6 +296,7 @@ export function HomePicks({
         </ScrollView>
         <BottomNav active="home" onHome={onHome} onHistory={onHistory} onProfile={onProfile} />
       </View>
+      {deleteTarget != null && <CancelPickDialog busy={deleting} error={deleteError} onClose={closeDelete} onConfirm={confirmDelete} />}
     </SafeAreaView>
   );
 }

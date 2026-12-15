@@ -512,3 +512,29 @@ test('탐색 지역과 식당은 서버의 노출 순서로 표시하고 위치 
   await assert.rejects(api.getDiscoverySpots(), { status: 503 });
   check();
 });
+
+test('식당별 Pick 취소는 기간 없이 요청하고 기록이 남은 집계와 서버 오류를 반환한다', async () => {
+  const token = firstTokens.accessToken;
+  const mixed = { restaurantId: 10, restaurantName: '테스트 식당', pickCount: 3, latestPickedAt: '2026-12-14T00:00:00Z' };
+  const retained = { ...mixed, pickCount: 1, latestPickedAt: '2026-12-12T00:00:00Z' };
+  const remove = { path: '/me/picks/restaurants/10', method: 'DELETE', token };
+  const { api, check } = fixture([
+    login,
+    { path: '/me/picks?period=month', token, data: { restaurants: [mixed] } },
+    { ...remove, status: 503, data: {} },
+    { ...remove, status: 204 },
+    { path: '/me/picks?period=month', token, data: { restaurants: [retained] } },
+    { path: '/me/picks?period=week', token, data: { restaurants: [retained] } },
+    { ...remove, status: 409, data: { code: 'PICK_006' } },
+    { ...remove, status: 404, data: { code: 'PICK_001' } },
+  ]);
+  await api.login(login.body.email, login.body.password);
+  assert.equal((await api.getMyPicks('month'))[0].pickCount, 3);
+  await assert.rejects(api.deleteRestaurantPicks(10), { status: 503 });
+  await api.deleteRestaurantPicks(10);
+  assert.equal((await api.getMyPicks('month'))[0].pickCount, 1);
+  assert.equal((await api.getMyPicks('week'))[0].pickCount, 1);
+  await assert.rejects(api.deleteRestaurantPicks(10), { status: 409, code: 'PICK_006' });
+  await assert.rejects(api.deleteRestaurantPicks(10), { status: 404, code: 'PICK_001' });
+  check();
+});

@@ -309,7 +309,7 @@ export function createPickeatApi(baseUrl = apiBaseUrl, fetcher: typeof fetch = f
   }
 
   /** 인증 요청과 토큰 갱신 */
-  async function authorizedRequest(path: string, body?: object, method?: 'PATCH') {
+  async function authorizedRequest(path: string, body?: object, method?: 'PATCH' | 'DELETE') {
     if (!tokens) throw new ApiError('다시 로그인해 주세요.', 401);
     const expectedVersion = version;
     const current = refreshing ? await refreshing : tokens;
@@ -639,6 +639,10 @@ export function createPickeatApi(baseUrl = apiBaseUrl, fetcher: typeof fetch = f
           };
         })
         .sort((first, second) => Date.parse(second.latestPickedAt) - Date.parse(first.latestPickedAt));
+    },
+    /** 식당의 미기록 Pick 전체 취소 */
+    async deleteRestaurantPicks(restaurantId: number) {
+      await authorizedRequest(`/me/picks/restaurants/${restaurantId}`, undefined, 'DELETE');
     },
     async savePick(recommendationSessionId: number, restaurantId: number) {
       const data = record(await authorizedRequest('/picks', { recommendationSessionId, restaurantId }));

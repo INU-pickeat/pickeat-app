@@ -401,7 +401,44 @@ test('알림은 서버 순서를 유지하고 7일·30일 경계에 맞는 좋�
     [31, 20, 18],
   );
   assert.equal(rows[0].actorProfileImageUrl, 'https://pickeat.test/photos/profile.png');
-  assert.equal((await api.getNotificationReview(31)).image, 'https://pickeat.test/photos/review.png');
+  assert.equal((await api.getReview(31)).image, 'https://pickeat.test/photos/review.png');
   assert.deepEqual(await api.getNotifications(), []);
+  check();
+});
+
+test('나의 기록은 선택 시각 최신순으로 표시하고 비공개 기록 상세를 조회한다', async () => {
+  const older = {
+    reviewId: 17,
+    restaurantName: '먼저 선택한 식당',
+    selectedAt: '2026-12-14T14:59:00Z',
+    createdAt: '2026-12-15T08:00:00Z',
+    imageUrls: [],
+  };
+  const newer = {
+    reviewId: 18,
+    restaurantName: '나중에 선택한 식당',
+    selectedAt: '2026-12-14T15:01:00Z',
+    createdAt: '2026-12-15T01:00:00Z',
+    imageUrls: ['/photos/review.png'],
+    visibility: 'PRIVATE',
+  };
+  const week = { path: '/me/reviews?period=week', token: firstTokens.accessToken };
+  const { api, check } = fixture([
+    login,
+    { ...week, status: 503, data: {} },
+    { ...week, data: { reviews: [older, newer] } },
+    { path: '/reviews/18', token: firstTokens.accessToken, data: { ...newer, content: '나만 보는 기록' } },
+    { path: '/me/reviews?period=month', token: firstTokens.accessToken, data: { reviews: [] } },
+  ]);
+  await api.login(login.body.email, login.body.password);
+  await assert.rejects(api.getMyReviews('week'), { status: 503 });
+  const items = await api.getMyReviews('week');
+  assert.deepEqual(
+    items.map(({ reviewId }) => reviewId),
+    [18, 17],
+  );
+  assert.equal(items[0].image, 'https://pickeat.test/photos/review.png');
+  assert.equal((await api.getReview(items[0].reviewId)).content, '나만 보는 기록');
+  assert.deepEqual(await api.getMyReviews('month'), []);
   check();
 });

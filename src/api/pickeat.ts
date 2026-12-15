@@ -77,12 +77,17 @@ export type LikeNotification = {
   message: string;
   createdAt: string;
 };
-export type NotificationReview = {
+export type ReviewDetails = {
   restaurantName: string;
   content?: string;
   image?: string;
   companionType?: string;
   foodCategory?: string;
+};
+
+export type MyReview = Pick<ReviewDetails, 'restaurantName' | 'image' | 'companionType' | 'foodCategory'> & {
+  reviewId: number;
+  selectedAt: string;
 };
 
 /** 조회 기간에 해당하는 알림 */
@@ -479,8 +484,34 @@ export function createPickeatApi(baseUrl = apiBaseUrl, fetcher: typeof fetch = f
         ];
       });
     },
-    /** 알림의 기록 상세 조회 */
-    async getNotificationReview(id: number): Promise<NotificationReview> {
+    /** 기간별 나의 기록 조회 */
+    async getMyReviews(period: PickPeriod): Promise<MyReview[]> {
+      const { reviews } = record(await authorizedRequest(`/me/reviews?period=${period}`));
+      const invalid = () => new ApiError('기록을 불러오지 못했어요.');
+      if (!Array.isArray(reviews)) throw invalid();
+      return reviews
+        .map((item) => {
+          const { reviewId, selectedAt, restaurantName, imageUrls, companionType, foodCategory } = record(item);
+          if (
+            !isId(reviewId) ||
+            typeof restaurantName !== 'string' ||
+            typeof selectedAt !== 'string' ||
+            !Number.isFinite(Date.parse(selectedAt))
+          )
+            throw invalid();
+          return {
+            reviewId,
+            selectedAt,
+            restaurantName,
+            image: httpsUrl(Array.isArray(imageUrls) ? imageUrls[0] : undefined, baseUrl),
+            companionType: nonempty(companionType),
+            foodCategory: nonempty(foodCategory),
+          };
+        })
+        .sort((first, second) => Date.parse(second.selectedAt) - Date.parse(first.selectedAt));
+    },
+    /** 기록 상세 조회 */
+    async getReview(id: number): Promise<ReviewDetails> {
       const data = record(await authorizedRequest(`/reviews/${id}`));
       if (String(data.reviewId) !== String(id) || typeof data.restaurantName !== 'string') {
         throw new ApiError('기록을 불러오지 못했어요.');

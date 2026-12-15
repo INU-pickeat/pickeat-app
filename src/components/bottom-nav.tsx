@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 const tabs = [
   { id: 'home', label: '홈', icon: require('@/assets/images/home/home.svg') },
-  { id: 'recent', label: '최근 Pick', icon: require('@/assets/images/home/mark.svg') },
+  { id: 'history', label: '나의 pick', icon: require('@/assets/images/home/mark.svg') },
   { id: 'profile', label: '마이페이지', icon: require('@/assets/images/profile/profile.svg') },
 ] as const;
 
@@ -12,15 +12,15 @@ type Tab = (typeof tabs)[number]['id'];
 export function BottomNav({
   active,
   onHome,
-  onRecent,
+  onHistory,
   onProfile,
 }: {
   active: Tab;
   onHome: () => void;
-  onRecent: () => void;
+  onHistory: () => void;
   onProfile: () => void;
 }) {
-  const actions = { home: onHome, recent: onRecent, profile: onProfile };
+  const actions = { home: onHome, history: onHistory, profile: onProfile };
   return (
     <View accessibilityRole="tablist" accessibilityLabel="하단 메뉴" style={styles.nav}>
       {tabs.map(({ id, label, icon }) => (

@@ -17,9 +17,6 @@ export const styles = StyleSheet.create({
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 26, marginBottom: 32 },
   logo: { width: 88, height: 26 },
   notificationNotice: { ...regular, color: ink, fontSize: 14, lineHeight: 20, textAlign: 'right', marginBottom: 16 },
-  homeFooter: { marginTop: 40, alignItems: 'center' },
-  logout: { minHeight: 44, paddingHorizontal: 12, justifyContent: 'center' },
-  logoutText: { ...medium, color: '#777777', fontSize: 14, lineHeight: 20, textDecorationLine: 'underline' },
   link: { ...medium, color: '#FF8839', fontSize: 12, lineHeight: 18 },
   hero: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 32 },
   greetingBlock: { flex: 1 },
@@ -60,8 +57,4 @@ export const styles = StyleSheet.create({
   listGlow: { position: 'absolute', alignSelf: 'center', width: 180, height: 180 },
   message: { ...regular, color: '#777777', fontSize: 14, lineHeight: 20, textAlign: 'center' },
   retry: { ...regular, color: orange, fontSize: 14, lineHeight: 20, marginTop: 10, textDecorationLine: 'underline' },
-  nav: { position: 'absolute', bottom: 32, alignSelf: 'center', width: '89%', maxWidth: 343,
-    height: 53, backgroundColor: '#FFECCDE6', borderRadius: 999, flexDirection: 'row', paddingHorizontal: 7, alignItems: 'center' },
-  tab: { flex: 1, height: 41, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
-  tabActive: { backgroundColor: '#FED4B3' },
 });

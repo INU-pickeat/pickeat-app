@@ -51,6 +51,14 @@ export type RestaurantDetails = {
   reviewError?: string;
   images: string[];
 };
+export type MemberProfile = {
+  memberId: number;
+  nickname: string;
+  bio: string;
+  profileImageUrl?: string;
+};
+export type ProfileChanges = Partial<Pick<MemberProfile, 'nickname' | 'bio'>>;
+
 export type PickPeriod = 'week' | 'month';
 export type RecentPick = {
   restaurantId: number;
@@ -161,13 +169,14 @@ export function createPickeatApi(baseUrl = apiBaseUrl, fetcher: typeof fetch = f
     return next;
   }
 
-  async function request(path: string, body?: object, accessToken?: string): Promise<unknown> {
+  async function request(path: string, body?: object, accessToken?: string,
+    method = body ? 'POST' : 'GET'): Promise<unknown> {
     if (!baseUrl?.trim()) throw new ApiError('개발 서버에 API 주소를 설정해 주세요.');
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 15000);
     try {
       const response = await fetcher(`${baseUrl.trim().replace(/\/+$/, '')}/v1${path}`, {
-        method: body ? 'POST' : 'GET',
+        method,
         headers: {
           ...(body ? { 'Content-Type': 'application/json' } : {}),
           ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
@@ -213,19 +222,19 @@ export function createPickeatApi(baseUrl = apiBaseUrl, fetcher: typeof fetch = f
     return refreshing;
   }
 
-  async function authorizedRequest(path: string, body?: object) {
+  async function authorizedRequest(path: string, body?: object, method?: 'PATCH') {
     if (!tokens) throw new ApiError('다시 로그인해 주세요.', 401);
     const expectedVersion = version;
     const current = refreshing ? await refreshing : tokens;
     if (version !== expectedVersion) throw new ApiError('다시 로그인해 주세요.', 401);
     try {
-      return await request(path, body, current.accessToken);
+      return await request(path, body, current.accessToken, method);
     } catch (error) {
       if (!(error instanceof ApiError) || error.status !== 401) throw error;
       const updated = await refresh(current, expectedVersion);
       if (version !== expectedVersion) throw new ApiError('다시 로그인해 주세요.', 401);
       try {
-        return await request(path, body, updated.accessToken);
+        return await request(path, body, updated.accessToken, method);
       } catch (retryError) {
         if (retryError instanceof ApiError && retryError.status === 401 && tokens === updated) {
           await serialize(async () => {
@@ -235,6 +244,15 @@ export function createPickeatApi(baseUrl = apiBaseUrl, fetcher: typeof fetch = f
         throw retryError;
       }
     }
+  }
+
+  function readMemberProfile(data: unknown): MemberProfile {
+    const { memberId, nickname, bio, profileImageUrl } = record(data);
+    if (!isId(memberId) || typeof nickname !== 'string' || !nickname.trim() ||
+      (bio != null && typeof bio !== 'string')) {
+      throw new ApiError('내 정보 응답을 확인하지 못했어요.');
+    }
+    return { memberId, nickname, bio: bio ?? '', profileImageUrl: httpsUrl(profileImageUrl, baseUrl) };
   }
 
   return {
@@ -337,6 +355,12 @@ export function createPickeatApi(baseUrl = apiBaseUrl, fetcher: typeof fetch = f
         items: [...items].sort((a, b) => a.rank - b.rank),
         ...(typeof radiusMeters === 'number' && Number.isFinite(radiusMeters) ? { radiusMeters } : {}),
       };
+    },
+    async getMyInfo() {
+      return readMemberProfile(await authorizedRequest('/me'));
+    },
+    async updateMyInfo(changes: ProfileChanges) {
+      return readMemberProfile(await authorizedRequest('/me', changes, 'PATCH'));
     },
     async getNickname() {
       const { nickname } = record(await authorizedRequest('/me'));

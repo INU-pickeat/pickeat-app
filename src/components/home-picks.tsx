@@ -6,13 +6,12 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ApiError, foodCategories, type createPickeatApi, type FoodCategory, type PickPeriod, type RecentPick } from '@/api/pickeat';
+import { BottomNav } from '@/components/bottom-nav';
 import { styles } from '@/components/home-picks.styles';
 
 const notificationIcon = require('@/assets/images/home/notification.svg');
 const logo = require('@/assets/images/home/pickeat_logo.svg');
 const character = require('@/assets/images/home/home_character.png');
-const homeIcon = require('@/assets/images/home/home.svg');
-const pickIcon = require('@/assets/images/home/mark.svg');
 const backIcon = require('@/assets/images/location/back.svg');
 const thumbnail = require('@/assets/images/recommendation/thumbnail_default.png');
 const buttonBackground = require('@/assets/images/home/start-gradient.svg');
@@ -58,8 +57,8 @@ function PickCard({ pick, onPress }: { pick: RecentPick; onPress: () => void }) 
   );
 }
 
-export function HomePicks({ screen, api, period, onPeriod, onHome, onRecent, onDetail, onStart,
-  onLogout, onSessionExpired, logoutBusy, logoutError }: {
+export function HomePicks({ screen, api, period, onPeriod, onHome, onRecent, onProfile, onDetail, onStart,
+  initialNickname, onSessionExpired }: {
   screen: 'home' | 'recent';
   api: Pick<ReturnType<typeof createPickeatApi>, 'getMyPicks' | 'getNickname'>;
   period: PickPeriod;
@@ -68,14 +67,13 @@ export function HomePicks({ screen, api, period, onPeriod, onHome, onRecent, onD
   onRecent: () => void;
   onDetail: (id: number) => void;
   onStart: () => void;
-  onLogout: () => void;
+  onProfile: () => void;
+  initialNickname?: string;
   onSessionExpired: () => void;
-  logoutBusy: boolean;
-  logoutError: string;
 }) {
   useFonts(fonts);
   const isHome = screen === 'home';
-  const [nickname, setNickname] = useState<string>();
+  const [nickname, setNickname] = useState(initialNickname);
   const [state, setState] = useState<LoadState>();
   const [attempt, setAttempt] = useState(0);
   const [filterOpen, setFilterOpen] = useState(false);
@@ -130,7 +128,7 @@ export function HomePicks({ screen, api, period, onPeriod, onHome, onRecent, onD
                 <Image source={logo} style={styles.logo} contentFit="contain" accessibilityLabel="Pickeat 로고" />
                 <Pressable accessibilityRole="button" accessibilityLabel="알림"
                   accessibilityState={{ expanded: showNotificationNotice }}
-                  onPress={() => setShowNotificationNotice((visible) => !visible)} disabled={logoutBusy} hitSlop={10}>
+                  onPress={() => setShowNotificationNotice((visible) => !visible)} hitSlop={10}>
                   <Image source={notificationIcon} style={styles.icon} contentFit="contain" accessible={false} />
                 </Pressable>
               </View>
@@ -148,13 +146,13 @@ export function HomePicks({ screen, api, period, onPeriod, onHome, onRecent, onD
                 </View>
                 <Image source={character} style={styles.character} contentFit="contain" accessible={false} />
               </View>
-              <Pressable accessibilityRole="button" onPress={onStart} disabled={logoutBusy} style={styles.start}>
+              <Pressable accessibilityRole="button" onPress={onStart} style={styles.start}>
                 <Image source={buttonBackground} style={styles.fill} contentFit="fill" accessible={false} />
                 <Text style={styles.startText}>위치기반 맛집추천 시작</Text>
               </Pressable>
               <View style={styles.previewHeader}>
                 <Text accessibilityRole="header" style={styles.sectionTitle}>최근 pick</Text>
-                <Pressable accessibilityRole="button" disabled={logoutBusy} onPress={onRecent} hitSlop={8}>
+                <Pressable accessibilityRole="button" onPress={onRecent} hitSlop={8}>
                   <Text style={styles.link}>전체보기</Text>
                 </Pressable>
               </View>
@@ -207,18 +205,9 @@ export function HomePicks({ screen, api, period, onPeriod, onHome, onRecent, onD
             </View>
           )}
           {isHome ? (
-            <>
-              <View style={styles.cards}>
-                {picks.slice(0, 2).map((pick) => <PickCard key={pick.restaurantId} pick={pick} onPress={onRecent} />)}
-              </View>
-              <View style={styles.homeFooter}>
-                {!!logoutError && <Text accessibilityRole="alert" style={styles.message}>{logoutError}</Text>}
-                <Pressable accessibilityRole="button" accessibilityState={{ busy: logoutBusy }}
-                  onPress={onLogout} disabled={logoutBusy} style={styles.logout}>
-                  <Text style={styles.logoutText}>{logoutBusy ? '로그아웃 중…' : '로그아웃'}</Text>
-                </Pressable>
-              </View>
-            </>
+            <View style={styles.cards}>
+              {picks.slice(0, 2).map((pick) => <PickCard key={pick.restaurantId} pick={pick} onPress={onRecent} />)}
+            </View>
           ) : (
             <View style={styles.groups}>
               {[...groups].map(([date, items]) => (
@@ -232,16 +221,7 @@ export function HomePicks({ screen, api, period, onPeriod, onHome, onRecent, onD
             </View>
           )}
         </ScrollView>
-        <View accessibilityRole="tablist" style={styles.nav}>
-          <Pressable accessibilityRole="tab" accessibilityLabel="홈" accessibilityState={{ selected: isHome }}
-            disabled={logoutBusy} onPress={onHome} style={[styles.tab, isHome && styles.tabActive]}>
-            <Image source={homeIcon} style={styles.icon} contentFit="contain" accessible={false} />
-          </Pressable>
-          <Pressable accessibilityRole="tab" accessibilityLabel="최근 Pick" accessibilityState={{ selected: !isHome }}
-            disabled={logoutBusy} onPress={onRecent} style={[styles.tab, !isHome && styles.tabActive]}>
-            <Image source={pickIcon} style={styles.icon} contentFit="contain" accessible={false} />
-          </Pressable>
-        </View>
+        <BottomNav active={screen} onHome={onHome} onRecent={onRecent} onProfile={onProfile} />
       </View>
     </SafeAreaView>
   );

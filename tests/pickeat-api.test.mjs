@@ -10,25 +10,32 @@ const rotated = { accessToken: 'mock-rotated-access', refreshToken: 'mock-rotate
 
 function fixture(responses, store) {
   let index = 0;
-  const api = createPickeatApi(base, async (url, init) => {
-    const step = responses[index++];
-    assert.ok(step, `예상하지 않은 요청: ${url}`);
-    assert.equal(init.method, step.method ?? (step.body ? 'POST' : 'GET'));
-    assert.equal(url, `${base}v1${step.path}`);
-    assert.deepEqual(init.body ? JSON.parse(init.body) : undefined, step.body);
-    assert.equal(init.headers.Authorization, step.token && `Bearer ${step.token}`);
-    if (step.offline) throw new TypeError('mock offline');
-    if (step.status === 204) return new Response(null, { status: 204 });
-    return Response.json(step.data, { status: step.status ?? 200 });
-  }, store);
+  const api = createPickeatApi(
+    base,
+    async (url, init) => {
+      const step = responses[index++];
+      assert.ok(step, `예상하지 않은 요청: ${url}`);
+      assert.equal(init.method, step.method ?? (step.body ? 'POST' : 'GET'));
+      assert.equal(url, `${base}v1${step.path}`);
+      assert.deepEqual(init.body ? JSON.parse(init.body) : undefined, step.body);
+      assert.equal(init.headers.Authorization, step.token && `Bearer ${step.token}`);
+      if (step.offline) throw new TypeError('mock offline');
+      if (step.status === 204) return new Response(null, { status: 204 });
+      return Response.json(step.data, { status: step.status ?? 200 });
+    },
+    store,
+  );
   return { api, check: () => assert.equal(index, responses.length) };
 }
 
 const login = { path: '/auth/login', body: { email: 'mock@example.test', password: 'fake-password' }, data: firstTokens };
 const recommend = { path: '/recommendations', body: input, token: firstTokens.accessToken, status: 201, data: session };
 const save = {
-  path: '/picks', body: { recommendationSessionId: 11, restaurantId: 23 },
-  token: rotated.accessToken, status: 201, data: { pickId: 55, restaurantId: 23, status: 'SELECTED' },
+  path: '/picks',
+  body: { recommendationSessionId: 11, restaurantId: 23 },
+  token: rotated.accessToken,
+  status: 201,
+  data: { pickId: 55, restaurantId: 23, status: 'SELECTED' },
 };
 
 test('로그인, 인증 만료 후 토큰 교체, 추천 재시도, Pick 저장', async () => {
@@ -86,7 +93,10 @@ test('탐색 스팟 검색은 일치하는 장소를 중복 없이 반환하고 
   };
   const location = { name: place.name, latitude: 37.5764, longitude: 127.0015 };
   const { api, check } = fixture([
-    login, discovery, discovery, { ...discovery, status: 503 },
+    login,
+    discovery,
+    discovery,
+    { ...discovery, status: 503 },
     { path: '/restaurants/23', token: firstTokens.accessToken, data: { id: 23, ...location } },
     { path: '/restaurants/23', token: firstTokens.accessToken, data: { id: 23, ...location, latitude: 100 } },
     recommend,
@@ -99,8 +109,10 @@ test('탐색 스팟 검색은 일치하는 장소를 중복 없이 반환하고 
   assert.deepEqual(selected, location);
   await assert.rejects(api.getPlaceLocation(23), /장소의 위치/);
   await api.recommend({
-    latitude: selected.latitude, longitude: selected.longitude,
-    foodCategories: input.foodCategories, companionType: input.companionType,
+    latitude: selected.latitude,
+    longitude: selected.longitude,
+    foodCategories: input.foodCategories,
+    companionType: input.companionType,
   });
   check();
 });
@@ -110,13 +122,30 @@ test('상세·길안내·Pick 요청이 선택한 식당과 추천 세션을 유
   const { api, check } = fixture([
     login,
     recommend,
-    { path: '/restaurants/23', data: { id: 23, name: '테스트 식당', foodCategory: 'KOREAN',
-      phoneNumber: '02-000-0000', openingHoursText: '매일 11:00', imageUrls: [photo, photo],
-      oneLineReview: '후기가 없습니다.' } },
-    { path: '/picks', body: { recommendationSessionId: 11, restaurantId: 23 }, status: 201,
-      token: firstTokens.accessToken, data: { pickId: 31, restaurantId: 23, status: 'SELECTED' } },
-    { path: '/restaurants/23/navigation-links', token: firstTokens.accessToken,
-      data: { naverMapUrl: 'https://map.naver.com/p/', kakaoMapUrl: 'http://map.kakao.com/' } },
+    {
+      path: '/restaurants/23',
+      data: {
+        id: 23,
+        name: '테스트 식당',
+        foodCategory: 'KOREAN',
+        phoneNumber: '02-000-0000',
+        openingHoursText: '매일 11:00',
+        imageUrls: [photo, photo],
+        oneLineReview: '후기가 없습니다.',
+      },
+    },
+    {
+      path: '/picks',
+      body: { recommendationSessionId: 11, restaurantId: 23 },
+      status: 201,
+      token: firstTokens.accessToken,
+      data: { pickId: 31, restaurantId: 23, status: 'SELECTED' },
+    },
+    {
+      path: '/restaurants/23/navigation-links',
+      token: firstTokens.accessToken,
+      data: { naverMapUrl: 'https://map.naver.com/p/', kakaoMapUrl: 'http://map.kakao.com/' },
+    },
     { path: '/restaurants/23/navigation-links', token: firstTokens.accessToken, data: {} },
     { path: '/restaurants/23', data: { id: 24, name: '다른 식당' } },
   ]);
@@ -128,7 +157,8 @@ test('상세·길안내·Pick 요청이 선택한 식당과 추천 세션을 유
   assert.equal(details.openingHoursText, '매일 11:00');
   assert.equal(await api.savePick(recommendation.sessionId, details.id), 31);
   assert.deepEqual(await api.getNavigationLinks(details.id), {
-    naverMapUrl: 'https://map.naver.com/p/', kakaoMapUrl: undefined,
+    naverMapUrl: 'https://map.naver.com/p/',
+    kakaoMapUrl: undefined,
   });
   assert.deepEqual(await api.getNavigationLinks(details.id), { naverMapUrl: undefined, kakaoMapUrl: undefined });
   await assert.rejects(api.getRestaurantDetails(23), /식당 정보를 확인/);
@@ -153,13 +183,16 @@ test('추천 가격은 원화로 전달하고 사진·거리 메타데이터와 
   check();
 });
 
-
 function tokenStore(initialToken) {
   let token = initialToken;
   return {
     read: async () => token,
-    write: async (next) => { token = next; },
-    remove: async () => { token = undefined; },
+    write: async (next) => {
+      token = next;
+    },
+    remove: async () => {
+      token = undefined;
+    },
   };
 }
 
@@ -183,7 +216,13 @@ test('로그인 실패는 저장하지 않고 성공 후 재실행하면 갱신 
 
 test('만료 토큰은 삭제하고 일시적인 연결 실패는 재시도할 수 있다', async () => {
   const store = tokenStore(firstTokens.refreshToken);
-  const pending = fixture([{ ...refresh, status: 503 }, { ...refresh, status: 401 }], store);
+  const pending = fixture(
+    [
+      { ...refresh, status: 503 },
+      { ...refresh, status: 401 },
+    ],
+    store,
+  );
   await assert.rejects(pending.api.restoreSession(), { status: 503 });
   assert.equal(await store.read(), firstTokens.refreshToken);
   assert.equal(await pending.api.restoreSession(), 'expired');
@@ -197,9 +236,18 @@ test('만료 토큰은 삭제하고 일시적인 연결 실패는 재시도할 �
 test('로그아웃 후 재실행하면 서버 연결 여부에 관계없이 로그인 화면 상태를 반환한다', async () => {
   for (const offline of [false, true]) {
     const store = tokenStore(firstTokens.refreshToken);
-    const active = fixture([refresh, {
-      path: '/auth/logout', body: { refreshToken: rotated.refreshToken }, status: 204, offline,
-    }], store);
+    const active = fixture(
+      [
+        refresh,
+        {
+          path: '/auth/logout',
+          body: { refreshToken: rotated.refreshToken },
+          status: 204,
+          offline,
+        },
+      ],
+      store,
+    );
     assert.equal(await active.api.restoreSession(), 'restored');
     await active.api.logout();
     active.check();
@@ -209,12 +257,22 @@ test('로그아웃 후 재실행하면 서버 연결 여부에 관계없이 로�
   }
 });
 
-
 test('최근 Pick을 인증된 기간별 요청으로 조회하고 가장 최근 선택부터 정렬한다', async () => {
-  const first = { restaurantId: 23, restaurantName: '먼저 고른 식당', pickCount: 1,
-    latestPickedAt: '2026-12-14T14:59:00Z', representativeImageUrl: null };
-  const last = { restaurantId: 51, restaurantName: '다시 고른 식당', pickCount: 2, foodCategory: 'KOREAN',
-    latestPickedAt: '2026-12-14T15:01:00Z', representativeImageUrl: '/api/v1/restaurants/51/photo' };
+  const first = {
+    restaurantId: 23,
+    restaurantName: '먼저 고른 식당',
+    pickCount: 1,
+    latestPickedAt: '2026-12-14T14:59:00Z',
+    representativeImageUrl: null,
+  };
+  const last = {
+    restaurantId: 51,
+    restaurantName: '다시 고른 식당',
+    pickCount: 2,
+    foodCategory: 'KOREAN',
+    latestPickedAt: '2026-12-14T15:01:00Z',
+    representativeImageUrl: '/api/v1/restaurants/51/photo',
+  };
   const week = { path: '/me/picks?period=week', token: firstTokens.accessToken };
   const month = { path: '/me/picks?period=month', token: firstTokens.accessToken };
   const { api, check } = fixture([
@@ -228,9 +286,13 @@ test('최근 Pick을 인증된 기간별 요청으로 조회하고 가장 최근
   await api.login(login.body.email, login.body.password);
   assert.equal(await api.getNickname(), '픽잇');
   const sorted = await api.getMyPicks('week');
-  assert.deepEqual(sorted.map(({ restaurantId, pickCount }) => ({ restaurantId, pickCount })), [
-    { restaurantId: 51, pickCount: 2 }, { restaurantId: 23, pickCount: 1 },
-  ]);
+  assert.deepEqual(
+    sorted.map(({ restaurantId, pickCount }) => ({ restaurantId, pickCount })),
+    [
+      { restaurantId: 51, pickCount: 2 },
+      { restaurantId: 23, pickCount: 1 },
+    ],
+  );
   assert.equal(sorted[0].representativeImageUrl, 'https://pickeat.test/api/v1/restaurants/51/photo');
   assert.equal(sorted[1].representativeImageUrl, undefined);
   await assert.rejects(api.getMyPicks('month'), { status: 503 });
@@ -239,10 +301,8 @@ test('최근 Pick을 인증된 기간별 요청으로 조회하고 가장 최근
   check();
 });
 
-
 test('회원 조회 및 부분 수정은 인증을 사용하고 자기 소개를 빈 문자열로 지울 수 있다', async () => {
-  const profile = { memberId: 5, nickname: '픽잇', bio: '음식을 좋아해요.',
-    profileImageUrl: 'https://pickeat.test/profile.png' };
+  const profile = { memberId: 5, nickname: '픽잇', bio: '음식을 좋아해요.', profileImageUrl: 'https://pickeat.test/profile.png' };
   const update = { path: '/me', method: 'PATCH', body: { nickname: '새이름', bio: '' }, token: firstTokens.accessToken };
   const updated = { ...profile, nickname: '새이름', bio: null };
   const { api, check } = fixture([

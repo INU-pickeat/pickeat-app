@@ -27,22 +27,29 @@ const periods = { week: '일주일 기준', month: '30일 기준' };
 const options = ['week', 'month'] as const;
 const dayFormat = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric' });
 const fullDateFormat = new Intl.DateTimeFormat('ko-KR', {
-  timeZone: 'Asia/Seoul', year: 'numeric', month: 'long', day: 'numeric',
+  timeZone: 'Asia/Seoul',
+  year: 'numeric',
+  month: 'long',
+  day: 'numeric',
 });
 const categoryNames: Record<string, string> = {
-  ...foodCategories, CAFE_DESSERT: '커피·디저트', PUB_BAR: '펍·와인·술집',
+  ...foodCategories,
+  CAFE_DESSERT: '커피·디저트',
+  PUB_BAR: '펍·와인·술집',
 } satisfies Record<FoodCategory, string>;
 type LoadState = { period: PickPeriod; restaurants: RecentPick[]; error?: string };
 
 function PickCard({ pick, onPress }: { pick: RecentPick; onPress: () => void }) {
   const [failedUrl, setFailedUrl] = useState<string>();
   const url = pick.representativeImageUrl;
-  const category = pick.foodCategory && (Object.hasOwn(categoryNames, pick.foodCategory)
-    ? categoryNames[pick.foodCategory] : pick.foodCategory);
+  const category =
+    pick.foodCategory && (Object.hasOwn(categoryNames, pick.foodCategory) ? categoryNames[pick.foodCategory] : pick.foodCategory);
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={pick.restaurantName} onPress={onPress} style={styles.card}>
       <View style={styles.cardBody}>
-        <Text numberOfLines={1} style={styles.cardTitle}>{pick.restaurantName}</Text>
+        <Text numberOfLines={1} style={styles.cardTitle}>
+          {pick.restaurantName}
+        </Text>
         <View style={styles.cardMeta}>
           {!!category && <Text style={styles.metaText}>{category}</Text>}
           <Text style={styles.metaText}>{dayFormat.format(new Date(pick.latestPickedAt))}</Text>
@@ -50,15 +57,32 @@ function PickCard({ pick, onPress }: { pick: RecentPick; onPress: () => void }) 
         </View>
       </View>
       <View style={styles.photoFrame}>
-        <Image source={url && url !== failedUrl ? url : thumbnail}
-          style={styles.fill} contentFit="cover" accessible={false} onError={() => setFailedUrl(url)} />
+        <Image
+          source={url && url !== failedUrl ? url : thumbnail}
+          style={styles.fill}
+          contentFit="cover"
+          accessible={false}
+          onError={() => setFailedUrl(url)}
+        />
       </View>
     </Pressable>
   );
 }
 
-export function HomePicks({ screen, api, period, onPeriod, onHome, onRecent, onProfile, onDetail, onStart,
-  initialNickname, onSessionExpired }: {
+/** 홈과 최근 Pick 표시 */
+export function HomePicks({
+  screen,
+  api,
+  period,
+  onPeriod,
+  onHome,
+  onRecent,
+  onProfile,
+  onDetail,
+  onStart,
+  initialNickname,
+  onSessionExpired,
+}: {
   screen: 'home' | 'recent';
   api: Pick<ReturnType<typeof createPickeatApi>, 'getMyPicks' | 'getNickname'>;
   period: PickPeriod;
@@ -82,22 +106,32 @@ export function HomePicks({ screen, api, period, onPeriod, onHome, onRecent, onP
   useEffect(() => {
     if (!isHome) return;
     let active = true;
-    void api.getNickname().then((name) => {
-      if (active) setNickname(name);
-    }).catch(() => {});
-    return () => { active = false; };
+    void api
+      .getNickname()
+      .then((name) => {
+        if (active) setNickname(name);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
   }, [api, isHome]);
 
   useEffect(() => {
     let active = true;
-    void api.getMyPicks(period).then((restaurants) => {
-      if (active) setState({ period, restaurants });
-    }).catch((failure: unknown) => {
-      if (!active) return;
-      if (failure instanceof ApiError && failure.status === 401) onSessionExpired();
-      else setState({ period, restaurants: [], error: '최근 Pick을 불러오지 못했어요.' });
-    });
-    return () => { active = false; };
+    void api
+      .getMyPicks(period)
+      .then((restaurants) => {
+        if (active) setState({ period, restaurants });
+      })
+      .catch((failure: unknown) => {
+        if (!active) return;
+        if (failure instanceof ApiError && failure.status === 401) onSessionExpired();
+        else setState({ period, restaurants: [], error: '최근 Pick을 불러오지 못했어요.' });
+      });
+    return () => {
+      active = false;
+    };
   }, [api, period, attempt, onSessionExpired]);
 
   const result = state?.period === period ? state : undefined;
@@ -112,8 +146,9 @@ export function HomePicks({ screen, api, period, onPeriod, onHome, onRecent, onP
     }
   }
 
-  const message = !result ? '최근 Pick을 불러오는 중이에요.' : result.error ||
-    (isHome ? '최근 7일간 Pick한 맛집이 없어요.' : '선택한 기간에 Pick한 맛집이 없어요.');
+  const message = !result
+    ? '최근 Pick을 불러오는 중이에요.'
+    : result.error || (isHome ? '최근 7일간 Pick한 맛집이 없어요.' : '선택한 기간에 Pick한 맛집이 없어요.');
   const showGlow = isHome || !result || !!result.error;
 
   return (
@@ -126,9 +161,13 @@ export function HomePicks({ screen, api, period, onPeriod, onHome, onRecent, onP
             <>
               <View style={styles.header}>
                 <Image source={logo} style={styles.logo} contentFit="contain" accessibilityLabel="Pickeat 로고" />
-                <Pressable accessibilityRole="button" accessibilityLabel="알림"
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="알림"
                   accessibilityState={{ expanded: showNotificationNotice }}
-                  onPress={() => setShowNotificationNotice((visible) => !visible)} hitSlop={10}>
+                  onPress={() => setShowNotificationNotice((visible) => !visible)}
+                  hitSlop={10}
+                >
                   <Image source={notificationIcon} style={styles.icon} contentFit="contain" accessible={false} />
                 </Pressable>
               </View>
@@ -151,7 +190,9 @@ export function HomePicks({ screen, api, period, onPeriod, onHome, onRecent, onP
                 <Text style={styles.startText}>위치기반 맛집추천 시작</Text>
               </Pressable>
               <View style={styles.previewHeader}>
-                <Text accessibilityRole="header" style={styles.sectionTitle}>최근 pick</Text>
+                <Text accessibilityRole="header" style={styles.sectionTitle}>
+                  최근 pick
+                </Text>
                 <Pressable accessibilityRole="button" onPress={onRecent} hitSlop={8}>
                   <Text style={styles.link}>전체보기</Text>
                 </Pressable>
@@ -159,27 +200,38 @@ export function HomePicks({ screen, api, period, onPeriod, onHome, onRecent, onP
             </>
           ) : (
             <>
-              <Pressable accessibilityRole="button" accessibilityLabel="뒤로가기" onPress={onHome} hitSlop={8}
-                style={styles.back}>
+              <Pressable accessibilityRole="button" accessibilityLabel="뒤로가기" onPress={onHome} hitSlop={8} style={styles.back}>
                 <Image source={backIcon} style={styles.icon} contentFit="contain" accessible={false} />
               </Pressable>
               <View style={styles.recentHeader}>
-                <Text accessibilityRole="header" style={styles.recentTitle}>최근 pick</Text>
+                <Text accessibilityRole="header" style={styles.recentTitle}>
+                  최근 pick
+                </Text>
                 <View style={styles.filter}>
-                  <Pressable accessibilityRole="button" accessibilityState={{ expanded: filterOpen }}
-                    onPress={() => setFilterOpen(!filterOpen)} style={styles.filterButton} hitSlop={8}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityState={{ expanded: filterOpen }}
+                    onPress={() => setFilterOpen(!filterOpen)}
+                    style={styles.filterButton}
+                    hitSlop={8}
+                  >
                     <Text style={styles.filterText}>{periods[period]}</Text>
                     <View style={[styles.chevron, filterOpen && styles.chevronOpen]} />
                   </Pressable>
                   {filterOpen && (
                     <View style={styles.dropdown}>
                       {options.map((option) => (
-                        <Pressable key={option} accessibilityRole="button" accessibilityState={{ selected: option === period }}
-                          style={[styles.option, option === period && styles.optionSelected]} onPress={() => {
+                        <Pressable
+                          key={option}
+                          accessibilityRole="button"
+                          accessibilityState={{ selected: option === period }}
+                          style={[styles.option, option === period && styles.optionSelected]}
+                          onPress={() => {
                             if (option !== period) setState(undefined);
                             onPeriod(option);
                             setFilterOpen(false);
-                          }}>
+                          }}
+                        >
                           <Text style={[styles.optionText, option === period && styles.optionTextSelected]}>{periods[option]}</Text>
                         </Pressable>
                       ))}
@@ -192,13 +244,18 @@ export function HomePicks({ screen, api, period, onPeriod, onHome, onRecent, onP
           {picks.length === 0 && (
             <View style={showGlow && styles.exception}>
               {showGlow && <Image source={listGlow} style={styles.listGlow} contentFit="contain" accessible={false} />}
-              <Text accessibilityRole={result?.error ? 'alert' : undefined} accessibilityLiveRegion="polite"
-                style={styles.message}>{message}</Text>
+              <Text accessibilityRole={result?.error ? 'alert' : undefined} accessibilityLiveRegion="polite" style={styles.message}>
+                {message}
+              </Text>
               {!!result?.error && (
-                <Pressable accessibilityRole="button" onPress={() => {
-                  setState(undefined);
-                  setAttempt((previous) => previous + 1);
-                }} hitSlop={8}>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => {
+                    setState(undefined);
+                    setAttempt((previous) => previous + 1);
+                  }}
+                  hitSlop={8}
+                >
                   <Text style={styles.retry}>다시 시도</Text>
                 </Pressable>
               )}
@@ -206,15 +263,21 @@ export function HomePicks({ screen, api, period, onPeriod, onHome, onRecent, onP
           )}
           {isHome ? (
             <View style={styles.cards}>
-              {picks.slice(0, 2).map((pick) => <PickCard key={pick.restaurantId} pick={pick} onPress={onRecent} />)}
+              {picks.slice(0, 2).map((pick) => (
+                <PickCard key={pick.restaurantId} pick={pick} onPress={onRecent} />
+              ))}
             </View>
           ) : (
             <View style={styles.groups}>
               {[...groups].map(([date, items]) => (
                 <View key={date}>
-                  <Text accessibilityRole="header" style={styles.date}>{date}</Text>
+                  <Text accessibilityRole="header" style={styles.date}>
+                    {date}
+                  </Text>
                   <View style={styles.cards}>
-                    {items.map((pick) => <PickCard key={pick.restaurantId} pick={pick} onPress={() => onDetail(pick.restaurantId)} />)}
+                    {items.map((pick) => (
+                      <PickCard key={pick.restaurantId} pick={pick} onPress={() => onDetail(pick.restaurantId)} />
+                    ))}
                   </View>
                 </View>
               ))}

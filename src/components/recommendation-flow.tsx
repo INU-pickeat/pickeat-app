@@ -6,13 +6,31 @@ import { Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 import {
-  ApiError, companions, foodCategories, type Companion, type createPickeatApi, type FoodCategory,
-  type PriceRange, type Recommendation, type Restaurant, type SelectedLocation,
+  ApiError,
+  companions,
+  foodCategories,
+  type Companion,
+  type createPickeatApi,
+  type FoodCategory,
+  type PriceRange,
+  type Recommendation,
+  type Restaurant,
+  type SelectedLocation,
 } from '@/api/pickeat';
 import {
-  AnyCategory, CategoryOptions, ConditionStep, PickCompletion, PriceOptions, RecommendationAction,
-  recommendationBackgrounds, recommendationColors, recommendationFonts, RecommendationLoading,
-  RestaurantCard, ResultHeading, SituationOptions,
+  AnyCategory,
+  CategoryOptions,
+  ConditionStep,
+  PickCompletion,
+  PriceOptions,
+  RecommendationAction,
+  recommendationBackgrounds,
+  recommendationColors,
+  recommendationFonts,
+  RecommendationLoading,
+  RestaurantCard,
+  ResultHeading,
+  SituationOptions,
 } from '@/components/recommendation-ui';
 
 import { NavigationLinksDialog, RestaurantDetail } from '@/components/restaurant-detail';
@@ -21,7 +39,14 @@ type Step = 'situation' | 'category' | 'price' | 'loading' | 'result' | 'detail'
 const allCategories = Object.keys(foodCategories) as FoodCategory[];
 const initialRange = { min: 0, max: 20 };
 
-export function RecommendationFlow({ api, location, onChangeLocation, onHome, onSessionExpired }: {
+/** 추천 조건과 Pick 저장 흐름 */
+export function RecommendationFlow({
+  api,
+  location,
+  onChangeLocation,
+  onHome,
+  onSessionExpired,
+}: {
   api: Pick<ReturnType<typeof createPickeatApi>, 'recommend' | 'savePick' | 'getRestaurantDetails' | 'getNavigationLinks'>;
   location: SelectedLocation;
   onChangeLocation: () => void;
@@ -80,6 +105,7 @@ export function RecommendationFlow({ api, location, onChangeLocation, onHome, on
     else setError(failure instanceof ApiError ? failure.message : fallback);
   }
 
+  /** 조건별 식당 추천 조회 */
   async function recommend() {
     if (locked.current || !companion || (!anyPrice && !priceSelected)) return;
     locked.current = true;
@@ -103,6 +129,7 @@ export function RecommendationFlow({ api, location, onChangeLocation, onHome, on
     }
   }
 
+  /** 추천 식당 Pick 저장 */
   async function save(restaurant: Restaurant, name: string) {
     if (locked.current || !result || conflict || saved) return;
     locked.current = true;
@@ -125,8 +152,7 @@ export function RecommendationFlow({ api, location, onChangeLocation, onHome, on
     }
   }
 
-  const background = step === 'category' || step === 'result' || step === 'complete'
-    ? recommendationBackgrounds[step] : undefined;
+  const background = step === 'category' || step === 'result' || step === 'complete' ? recommendationBackgrounds[step] : undefined;
 
   return (
     <Modal animationType="none" onRequestClose={back} statusBarTranslucent navigationBarTranslucent>
@@ -136,74 +162,109 @@ export function RecommendationFlow({ api, location, onChangeLocation, onHome, on
           <SafeAreaView style={styles.frame}>
             <StatusBar style="dark" />
             {step === 'situation' && (
-              <ConditionStep onBack={back} footer={
-                <RecommendationAction label="다음" onPress={() => changeStep('category')} disabled={!companion} />
-              }>
+              <ConditionStep
+                onBack={back}
+                footer={<RecommendationAction label="다음" onPress={() => changeStep('category')} disabled={!companion} />}
+              >
                 <SituationOptions value={companion} onChange={setCompanion} />
               </ConditionStep>
             )}
             {step === 'category' && (
-              <ConditionStep key="category" onBack={back} footer={
-                <>
-                  <AnyCategory checked={anyFood} onPress={() => setAnyFood(!anyFood)} />
-                  <RecommendationAction label="다음" onPress={() => changeStep('price')} />
-                </>
-              }>
+              <ConditionStep
+                key="category"
+                onBack={back}
+                footer={
+                  <>
+                    <AnyCategory checked={anyFood} onPress={() => setAnyFood(!anyFood)} />
+                    <RecommendationAction label="다음" onPress={() => changeStep('price')} />
+                  </>
+                }
+              >
                 <CategoryOptions value={category} onChange={setCategory} />
               </ConditionStep>
             )}
             {step === 'price' && (
-              <ConditionStep key="price" onBack={back} footer={
-                <RecommendationAction label="다음" onPress={recommend} disabled={!anyPrice && !priceSelected} />
-              }>
-                <PriceOptions range={range} any={anyPrice} onRange={(next) => {
-                  setRange(next);
-                  setAnyPrice(false);
-                  setPriceSelected(true);
-                }} onAny={() => setAnyPrice(!anyPrice)} />
+              <ConditionStep
+                key="price"
+                onBack={back}
+                footer={<RecommendationAction label="다음" onPress={recommend} disabled={!anyPrice && !priceSelected} />}
+              >
+                <PriceOptions
+                  range={range}
+                  any={anyPrice}
+                  onRange={(next) => {
+                    setRange(next);
+                    setAnyPrice(false);
+                    setPriceSelected(true);
+                  }}
+                  onAny={() => setAnyPrice(!anyPrice)}
+                />
               </ConditionStep>
             )}
-            {step === 'loading' && (
-              <RecommendationLoading location={location.name} error={error} onRetry={recommend} onBack={back} />
-            )}
+            {step === 'loading' && <RecommendationLoading location={location.name} error={error} onRetry={recommend} onBack={back} />}
             {(step === 'result' || step === 'detail') && result && (
               <>
-                <ScrollView style={styles.scroll} contentInsetAdjustmentBehavior="never"
+                <ScrollView
+                  style={styles.scroll}
+                  contentInsetAdjustmentBehavior="never"
                   accessibilityElementsHidden={step === 'detail'}
-                  importantForAccessibility={step === 'detail' ? 'no-hide-descendants' : 'auto'}>
+                  importantForAccessibility={step === 'detail' ? 'no-hide-descendants' : 'auto'}
+                >
                   <ResultHeading location={location.name} radius={result.radiusMeters} onBack={back} disabled={savingId != null} />
                   <View style={styles.results}>
                     {result.items.length === 0 ? (
                       <>
-                        <Text accessibilityLiveRegion="polite" style={styles.notice}>조건에 맞는 맛집이 없어요.</Text>
+                        <Text accessibilityLiveRegion="polite" style={styles.notice}>
+                          조건에 맞는 맛집이 없어요.
+                        </Text>
                         <RecommendationAction label="다시 추천받기" onPress={recommend} />
                       </>
-                    ) : result.items.map((restaurant) => (
-                      <RestaurantCard key={restaurant.restaurantId} restaurant={restaurant}
-                        onOpen={() => { setSelected(restaurant); changeStep('detail'); }} />
-                    ))}
+                    ) : (
+                      result.items.map((restaurant) => (
+                        <RestaurantCard
+                          key={restaurant.restaurantId}
+                          restaurant={restaurant}
+                          onOpen={() => {
+                            setSelected(restaurant);
+                            changeStep('detail');
+                          }}
+                        />
+                      ))
+                    )}
                     <RecommendationAction label="조건 다시 선택하기" onPress={restart} disabled={savingId != null} secondary />
                   </View>
                 </ScrollView>
                 {step === 'detail' && selected && (
                   <View style={StyleSheet.absoluteFill}>
-                    <RestaurantDetail key={selected.restaurantId} id={selected.restaurantId}
-                      load={api.getRestaurantDetails} companion={companion ? companions[companion] : undefined}
-                      onBack={back} onSave={(name) => { void save(selected, name); }}
-                      saving={savingId != null} blocked={conflict} feedback={error} />
+                    <RestaurantDetail
+                      key={selected.restaurantId}
+                      id={selected.restaurantId}
+                      load={api.getRestaurantDetails}
+                      companion={companion ? companions[companion] : undefined}
+                      onBack={back}
+                      onSave={(name) => {
+                        void save(selected, name);
+                      }}
+                      saving={savingId != null}
+                      blocked={conflict}
+                      feedback={error}
+                    />
                   </View>
                 )}
               </>
             )}
             {step === 'complete' && saved && (
               <>
-                <View style={styles.scroll} accessibilityElementsHidden={navigationOpen}
-                  importantForAccessibility={navigationOpen ? 'no-hide-descendants' : 'auto'}>
-                  <PickCompletion name={saved.name} onHome={onHome} onRestart={restart}
-                    onNavigate={() => setNavigationOpen(true)} />
+                <View
+                  style={styles.scroll}
+                  accessibilityElementsHidden={navigationOpen}
+                  importantForAccessibility={navigationOpen ? 'no-hide-descendants' : 'auto'}
+                >
+                  <PickCompletion name={saved.name} onHome={onHome} onRestart={restart} onNavigate={() => setNavigationOpen(true)} />
                 </View>
-                {navigationOpen && <NavigationLinksDialog id={saved.restaurantId}
-                  load={api.getNavigationLinks} onClose={() => setNavigationOpen(false)} />}
+                {navigationOpen && (
+                  <NavigationLinksDialog id={saved.restaurantId} load={api.getNavigationLinks} onClose={() => setNavigationOpen(false)} />
+                )}
               </>
             )}
           </SafeAreaView>

@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ApiError, createPickeatApi, type PickPeriod, type SelectedLocation } from '@/api/pickeat';
 import { sessionStore } from '@/api/session-store';
+import { HistoryScreen } from '@/components/history-screen';
 import { HomePicks } from '@/components/home-picks';
 import { RestaurantDetail } from '@/components/restaurant-detail';
 import { MyProfile } from '@/components/my-profile';
@@ -19,7 +20,7 @@ const expiredMessage = '로그인이 만료되었어요. 다시 로그인해주�
 export default function PickeatFlow() {
   const [api] = useState(() => createPickeatApi(undefined, undefined, sessionStore));
   const [session, setSession] = useState<SessionState>('checking');
-  const [screen, setScreen] = useState<'home' | 'recent' | 'location' | 'profile' | 'notifications'>('home');
+  const [screen, setScreen] = useState<'home' | 'recent' | 'location' | 'profile' | 'notifications' | 'history'>('home');
   const [nickname, setNickname] = useState<string>();
   const [period, setPeriod] = useState<PickPeriod>('week');
   const [restaurantId, setRestaurantId] = useState<number>();
@@ -77,7 +78,8 @@ export default function PickeatFlow() {
   }, [goHome]);
 
   useEffect(() => {
-    if (Platform.OS !== 'android' || session !== 'signedIn' || (screen !== 'recent' && screen !== 'notifications')) return;
+    if (Platform.OS !== 'android' || session !== 'signedIn' || (screen !== 'recent' && screen !== 'notifications' && screen !== 'history'))
+      return;
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
       if (restaurantId) setRestaurantId(undefined);
       else goHome();
@@ -167,12 +169,15 @@ export default function PickeatFlow() {
     if (screen === 'location') {
       return <LocationPicker api={api} onSelect={setLocation} onBack={goHome} onSessionExpired={expireSession} />;
     }
+    if (screen === 'history') {
+      return <HistoryScreen api={api} onHome={goHome} onProfile={() => setScreen('profile')} onSessionExpired={expireSession} />;
+    }
     if (screen === 'notifications') {
       return (
         <NotificationsScreen
           api={api}
           onHome={goHome}
-          onRecent={goRecent}
+          onHistory={() => setScreen('history')}
           onProfile={() => setScreen('profile')}
           onSessionExpired={expireSession}
         />
@@ -183,7 +188,7 @@ export default function PickeatFlow() {
         <MyProfile
           api={api}
           onHome={goHome}
-          onRecent={goRecent}
+          onHistory={() => setScreen('history')}
           onNickname={setNickname}
           onLogout={logout}
           onSessionExpired={expireSession}
@@ -201,6 +206,7 @@ export default function PickeatFlow() {
         onPeriod={setPeriod}
         onHome={goHome}
         onRecent={goRecent}
+        onHistory={() => setScreen('history')}
         onProfile={() => setScreen('profile')}
         onNotifications={() => setScreen('notifications')}
         onDetail={setRestaurantId}

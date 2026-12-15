@@ -77,6 +77,7 @@ export function HomePicks({
   onPeriod,
   onHome,
   onRecent,
+  onHistory,
   onProfile,
   onNotifications,
   onDetail,
@@ -90,6 +91,7 @@ export function HomePicks({
   onPeriod: (period: PickPeriod) => void;
   onHome: () => void;
   onRecent: () => void;
+  onHistory: () => void;
   onDetail: (id: number) => void;
   onStart: () => void;
   onProfile: () => void;
@@ -274,7 +276,7 @@ export function HomePicks({
             </View>
           )}
         </ScrollView>
-        <BottomNav active={screen} onHome={onHome} onRecent={onRecent} onProfile={onProfile} />
+        <BottomNav active="home" onHome={onHome} onHistory={onHistory} onProfile={onProfile} />
       </View>
     </SafeAreaView>
   );

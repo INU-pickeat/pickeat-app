@@ -13,7 +13,7 @@ function fixture(responses, store) {
   const api = createPickeatApi(base, async (url, init) => {
     const step = responses[index++];
     assert.ok(step, `예상하지 않은 요청: ${url}`);
-    assert.equal(init.method, step.body ? 'POST' : 'GET');
+    assert.equal(init.method, step.method ?? (step.body ? 'POST' : 'GET'));
     assert.equal(url, `${base}v1${step.path}`);
     assert.deepEqual(init.body ? JSON.parse(init.body) : undefined, step.body);
     assert.equal(init.headers.Authorization, step.token && `Bearer ${step.token}`);
@@ -236,5 +236,26 @@ test('최근 Pick을 인증된 기간별 요청으로 조회하고 가장 최근
   await assert.rejects(api.getMyPicks('month'), { status: 503 });
   assert.deepEqual(await api.getMyPicks('month'), []);
   await assert.rejects(api.getMyPicks('month'), /최근 Pick을 불러오지 못했어요/);
+  check();
+});
+
+
+test('회원 조회 및 부분 수정은 인증을 사용하고 자기 소개를 빈 문자열로 지울 수 있다', async () => {
+  const profile = { memberId: 5, nickname: '픽잇', bio: '음식을 좋아해요.',
+    profileImageUrl: 'https://pickeat.test/profile.png' };
+  const update = { path: '/me', method: 'PATCH', body: { nickname: '새이름', bio: '' }, token: firstTokens.accessToken };
+  const updated = { ...profile, nickname: '새이름', bio: null };
+  const { api, check } = fixture([
+    login,
+    { path: '/me', token: firstTokens.accessToken, data: profile },
+    { ...update, status: 401, data: {} },
+    { path: '/auth/refresh', body: { refreshToken: firstTokens.refreshToken }, data: rotated },
+    { ...update, token: rotated.accessToken, data: updated },
+    { path: '/me', token: rotated.accessToken, data: updated },
+  ]);
+  await api.login(login.body.email, login.body.password);
+  assert.deepEqual(await api.getMyInfo(), profile);
+  assert.deepEqual(await api.updateMyInfo(update.body), { ...updated, bio: '' });
+  assert.equal(await api.getNickname(), '새이름');
   check();
 });

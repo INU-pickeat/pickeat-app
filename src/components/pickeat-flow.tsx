@@ -6,6 +6,7 @@ import { ApiError, createPickeatApi, type PickPeriod, type SelectedLocation } fr
 import { sessionStore } from '@/api/session-store';
 import { HomePicks } from '@/components/home-picks';
 import { RestaurantDetail } from '@/components/restaurant-detail';
+import { MyProfile } from '@/components/my-profile';
 import { LoginScreen } from '@/components/login-screen';
 import { LocationPicker } from '@/components/location-picker';
 import { RecommendationFlow } from '@/components/recommendation-flow';
@@ -16,7 +17,8 @@ const expiredMessage = '로그인이 만료되었어요. 다시 로그인해주�
 export default function PickeatFlow() {
   const [api] = useState(() => createPickeatApi(undefined, undefined, sessionStore));
   const [session, setSession] = useState<SessionState>('checking');
-  const [screen, setScreen] = useState<'home' | 'recent' | 'location'>('home');
+  const [screen, setScreen] = useState<'home' | 'recent' | 'location' | 'profile'>('home');
+  const [nickname, setNickname] = useState<string>();
   const [period, setPeriod] = useState<PickPeriod>('week');
   const [restaurantId, setRestaurantId] = useState<number>();
   const [location, setLocation] = useState<SelectedLocation>();
@@ -62,6 +64,7 @@ export default function PickeatFlow() {
 
   const expireSession = useCallback(() => {
     goHome();
+    setNickname(undefined);
     setSession('signedOut');
     setError(expiredMessage);
   }, [goHome]);
@@ -112,6 +115,7 @@ export default function PickeatFlow() {
     try {
       await api.logout();
       goHome();
+      setNickname(undefined);
       setSession('signedOut');
     } catch {
       setError('저장된 로그인 정보를 지우지 못했어요. 다시 시도해주세요.');
@@ -119,6 +123,12 @@ export default function PickeatFlow() {
       locked.current = false;
       setBusy(false);
     }
+  }
+
+  function goRecent() {
+    if (locked.current || screen === 'recent') return;
+    setPeriod('week');
+    setScreen('recent');
   }
 
   if (session === 'signedIn') {
@@ -137,14 +147,14 @@ export default function PickeatFlow() {
     if (screen === 'location') {
       return <LocationPicker api={api} onSelect={setLocation} onBack={goHome} onSessionExpired={expireSession} />;
     }
+    if (screen === 'profile') {
+      return <MyProfile api={api} onHome={goHome} onRecent={goRecent} onNickname={setNickname}
+        onLogout={logout} onSessionExpired={expireSession} logoutBusy={busy} logoutError={error} />;
+    }
     return <HomePicks key={screen} screen={screen} api={api} period={screen === 'home' ? 'week' : period}
-      onPeriod={setPeriod} onHome={goHome} onRecent={() => {
-        if (locked.current || screen === 'recent') return;
-        setPeriod('week');
-        setScreen('recent');
-      }}
-      onDetail={setRestaurantId} onStart={() => setScreen('location')} onLogout={logout}
-      onSessionExpired={expireSession} logoutBusy={busy} logoutError={error} />;
+      onPeriod={setPeriod} onHome={goHome} onRecent={goRecent} onProfile={() => setScreen('profile')}
+      onDetail={setRestaurantId} onStart={() => setScreen('location')}
+      initialNickname={nickname} onSessionExpired={expireSession} />;
   }
 
   return <LoginScreen phase={session} error={error} busy={busy} onLogin={login}

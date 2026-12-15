@@ -8,6 +8,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ApiError, foodCategories, type createPickeatApi, type FoodCategory, type PickPeriod, type RecentPick } from '@/api/pickeat';
 import { styles } from '@/components/home-picks.styles';
 
+const notificationIcon = require('@/assets/images/home/notification.svg');
 const logo = require('@/assets/images/home/pickeat_logo.svg');
 const character = require('@/assets/images/home/home_character.png');
 const homeIcon = require('@/assets/images/home/home.svg');
@@ -78,6 +79,7 @@ export function HomePicks({ screen, api, period, onPeriod, onHome, onRecent, onD
   const [state, setState] = useState<LoadState>();
   const [attempt, setAttempt] = useState(0);
   const [filterOpen, setFilterOpen] = useState(false);
+  const [showNotificationNotice, setShowNotificationNotice] = useState(false);
 
   useEffect(() => {
     if (!isHome) return;
@@ -126,11 +128,17 @@ export function HomePicks({ screen, api, period, onPeriod, onHome, onRecent, onD
             <>
               <View style={styles.header}>
                 <Image source={logo} style={styles.logo} contentFit="contain" accessibilityLabel="Pickeat 로고" />
-                <Pressable accessibilityRole="button" onPress={onLogout} disabled={logoutBusy} hitSlop={8}>
-                  <Text style={styles.link}>{logoutBusy ? '로그아웃 중…' : '로그아웃'}</Text>
+                <Pressable accessibilityRole="button" accessibilityLabel="알림"
+                  accessibilityState={{ expanded: showNotificationNotice }}
+                  onPress={() => setShowNotificationNotice((visible) => !visible)} disabled={logoutBusy} hitSlop={10}>
+                  <Image source={notificationIcon} style={styles.icon} contentFit="contain" accessible={false} />
                 </Pressable>
               </View>
-              {!!logoutError && <Text accessibilityRole="alert" style={styles.message}>{logoutError}</Text>}
+              {showNotificationNotice && (
+                <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.notificationNotice}>
+                  알림 기능은 준비 중이에요.
+                </Text>
+              )}
               <View style={styles.hero}>
                 <View style={styles.greetingBlock}>
                   <Text accessibilityRole="header" style={styles.greeting}>
@@ -199,9 +207,18 @@ export function HomePicks({ screen, api, period, onPeriod, onHome, onRecent, onD
             </View>
           )}
           {isHome ? (
-            <View style={styles.cards}>
-              {picks.slice(0, 2).map((pick) => <PickCard key={pick.restaurantId} pick={pick} onPress={onRecent} />)}
-            </View>
+            <>
+              <View style={styles.cards}>
+                {picks.slice(0, 2).map((pick) => <PickCard key={pick.restaurantId} pick={pick} onPress={onRecent} />)}
+              </View>
+              <View style={styles.homeFooter}>
+                {!!logoutError && <Text accessibilityRole="alert" style={styles.message}>{logoutError}</Text>}
+                <Pressable accessibilityRole="button" accessibilityState={{ busy: logoutBusy }}
+                  onPress={onLogout} disabled={logoutBusy} style={styles.logout}>
+                  <Text style={styles.logoutText}>{logoutBusy ? '로그아웃 중…' : '로그아웃'}</Text>
+                </Pressable>
+              </View>
+            </>
           ) : (
             <View style={styles.groups}>
               {[...groups].map(([date, items]) => (

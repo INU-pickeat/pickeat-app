@@ -20,6 +20,7 @@ export const recommendationBackgrounds = {
   complete: require('@/assets/images/recommendation/pick-glow.svg'),
 };
 export const recommendationFonts = {
+  'Pretendard-Medium': require('@/assets/fonts/pretendard/Pretendard-Medium.otf'),
   'Pretendard-SemiBold': require('@/assets/fonts/pretendard/Pretendard-SemiBold.otf'),
   'Pretendard-Bold': require('@/assets/fonts/pretendard/Pretendard-Bold.otf'),
 };
@@ -320,18 +321,18 @@ export function PriceOptions({
   );
 }
 
-function distanceLabel(meters: number) {
+export function distanceLabel(meters: number) {
   return meters < 1000 ? `${Math.round(meters)}m` : `${Number((meters / 1000).toFixed(1))}km`;
 }
 
 export function ResultHeading({
   location,
-  radius,
+  distanceControl,
   onBack,
   disabled,
 }: {
   location: string;
-  radius?: number;
+  distanceControl: ReactNode;
   onBack: () => void;
   disabled?: boolean;
 }) {
@@ -342,7 +343,7 @@ export function ResultHeading({
         {'픽잇님의 선택\n'}
         {location} 추천 맛집
       </Text>
-      {radius != null && <Text style={styles.radius}>{distanceLabel(radius)} 기준</Text>}
+      {distanceControl}
     </View>
   );
 }
@@ -357,33 +358,60 @@ function photoSource(url?: string | null) {
   }
 }
 
-export function RestaurantCard({ restaurant, onOpen }: { restaurant: Restaurant; onOpen: () => void }) {
+export function RestaurantCard({
+  restaurant,
+  onOpen,
+  onExclude,
+  disabled,
+}: {
+  restaurant: Restaurant;
+  onOpen: () => void;
+  onExclude: () => void;
+  disabled?: boolean;
+}) {
   const source = photoSource(restaurant.representativeImageUrl);
   const [failedImage, setFailedImage] = useState<string>();
   const image = source && source !== failedImage ? source : undefined;
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`${restaurant.name} 상세보기`} onPress={onOpen} style={styles.restaurantCard}>
-      <Image
-        source={image ?? fallback}
-        recyclingKey={image ?? 'fallback'}
-        contentFit="cover"
-        style={StyleSheet.absoluteFill}
-        onError={() => setFailedImage(source)}
-        accessible={false}
-      />
-      <Image source={shade} style={StyleSheet.absoluteFill} contentFit="fill" accessible={false} />
-      <View style={styles.rank}>
-        <Text style={styles.rankText}>{restaurant.rank}</Text>
-      </View>
-      <View style={styles.restaurantDetails}>
-        <Text style={styles.restaurantName}>{restaurant.name}</Text>
-        <View style={styles.restaurantMeta}>
-          <Text style={styles.metaText}>{restaurant.foodCategory ? foodCategories[restaurant.foodCategory] : ''}</Text>
-          <Text style={styles.metaText}>내 위치에서 {distanceLabel(restaurant.distanceMeters)}</Text>
+    <View style={styles.restaurantCard}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${restaurant.name} 상세보기`}
+        onPress={onOpen}
+        disabled={disabled}
+        style={styles.restaurantHitArea}
+      >
+        <Image
+          source={image ?? fallback}
+          recyclingKey={image ?? 'fallback'}
+          contentFit="cover"
+          style={StyleSheet.absoluteFill}
+          onError={() => setFailedImage(source)}
+          accessible={false}
+        />
+        <Image source={shade} style={StyleSheet.absoluteFill} contentFit="fill" accessible={false} />
+        <View style={styles.rank}>
+          <Text style={styles.rankText}>{restaurant.rank}</Text>
         </View>
-        {!!restaurant.dataAttribution && <Text style={styles.attribution}>{restaurant.dataAttribution}</Text>}
-      </View>
-    </Pressable>
+        <View style={styles.restaurantDetails}>
+          <Text style={styles.restaurantName}>{restaurant.name}</Text>
+          <View style={styles.restaurantMeta}>
+            <Text style={styles.metaText}>{restaurant.foodCategory ? foodCategories[restaurant.foodCategory] : ''}</Text>
+            <Text style={styles.metaText}>내 위치에서 {distanceLabel(restaurant.distanceMeters)}</Text>
+          </View>
+          {!!restaurant.dataAttribution && <Text style={styles.attribution}>{restaurant.dataAttribution}</Text>}
+        </View>
+      </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${restaurant.name} 다른 식당으로 추천`}
+        disabled={disabled}
+        onPress={onExclude}
+        style={styles.excludeButton}
+      >
+        <Text style={styles.excludeText}>다른 식당으로 추천</Text>
+      </Pressable>
+    </View>
   );
 }
 
@@ -565,19 +593,31 @@ const styles = StyleSheet.create({
     backgroundColor: pale,
   },
   anyPriceActive: { backgroundColor: orange },
-  resultHeader: { paddingTop: 48, paddingHorizontal: 32, paddingBottom: 34, gap: 17 },
+  resultHeader: { paddingTop: 48, paddingHorizontal: 32, paddingBottom: 34, gap: 17, zIndex: 1 },
   resultTitle: { ...bold, color: accent, fontSize: 24, lineHeight: 32 },
-  radius: { ...semibold, color: '#A5410B', textAlign: 'right', fontSize: 12 },
   restaurantCard: {
     minHeight: 210,
     borderRadius: 24,
     overflow: 'hidden',
     backgroundColor: '#9A7759',
+  },
+  restaurantHitArea: {
+    flex: 1,
     justifyContent: 'flex-end',
     paddingHorizontal: 20,
     paddingTop: 66,
     paddingBottom: 20,
   },
+  excludeButton: {
+    position: 'absolute',
+    top: 20,
+    right: 20,
+    borderRadius: 999,
+    backgroundColor: cream,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  excludeText: { fontFamily: 'Pretendard-Medium', color: '#434343', fontSize: 10, lineHeight: 15 },
   rank: {
     position: 'absolute',
     top: 20,

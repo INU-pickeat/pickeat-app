@@ -28,6 +28,7 @@ type RecommendationInput = {
   foodCategories: FoodCategory[];
   companionType: Companion;
   priceRange?: PriceRange;
+  radiusMeters?: number;
 };
 export type Restaurant = {
   restaurantId: number;
@@ -38,7 +39,15 @@ export type Restaurant = {
   representativeImageUrl?: string | null;
   dataAttribution?: string | null;
 };
-export type Recommendation = { sessionId: number; items: Restaurant[]; radiusMeters?: number };
+export type Recommendation = { sessionId: number; items: Restaurant[]; radiusMeters?: number; radiusOptions?: number[] };
+export const exclusionReasons = {
+  DISTANCE_TOO_FAR: '거리가 멀어요.',
+  PRICE_TOO_HIGH: '가격이 높아요.',
+  MENU_UNSATISFACTORY: '메뉴가 아쉬워요.',
+  ATMOSPHERE_MISMATCH: '분위기가 달라요.',
+  WANT_DIFFERENT: '다른 곳을 볼래요.',
+};
+export type ExclusionReason = keyof typeof exclusionReasons;
 export type RestaurantDetails = {
   id: number;
   name: string;
@@ -170,6 +179,26 @@ function isRestaurant(value: unknown): value is Restaurant {
     typeof item.distanceMeters === 'number' &&
     Number.isFinite(item.distanceMeters)
   );
+}
+
+/** 추천 세션과 거리 옵션 확인 */
+function readRecommendation(value: unknown): Recommendation {
+  const { sessionId, items, radiusMeters, radiusOptions } = record(value);
+  if (
+    !isId(sessionId) ||
+    !Array.isArray(items) ||
+    !items.every(isRestaurant) ||
+    (radiusOptions !== undefined &&
+      (!Array.isArray(radiusOptions) || !radiusOptions.every(isId) || !isId(radiusMeters) || !radiusOptions.includes(radiusMeters)))
+  ) {
+    throw new ApiError('추천 결과를 확인할 수 없습니다. 다시 시도해 주세요.');
+  }
+  return {
+    sessionId,
+    items: [...items].sort((a, b) => a.rank - b.rank),
+    ...(isId(radiusMeters) ? { radiusMeters } : {}),
+    ...(Array.isArray(radiusOptions) ? { radiusOptions: [...new Set(radiusOptions)] } : {}),
+  };
 }
 
 function readTokens(value: unknown): Tokens {
@@ -411,15 +440,20 @@ export function createPickeatApi(baseUrl = apiBaseUrl, fetcher: typeof fetch = f
       return { naverMapUrl: httpsUrl(data.naverMapUrl), kakaoMapUrl: httpsUrl(data.kakaoMapUrl) };
     },
     async recommend(input: RecommendationInput): Promise<Recommendation> {
-      const { sessionId, items, radiusMeters } = record(await authorizedRequest('/recommendations', input));
-      if (!isId(sessionId) || !Array.isArray(items) || !items.every(isRestaurant)) {
+      return readRecommendation(await authorizedRequest('/recommendations', input));
+    },
+    /** 추천 후보 제외 및 대체 결과 조회 */
+    async excludeRecommendation(sessionId: number, restaurantId: number, reason: ExclusionReason) {
+      const result = readRecommendation(
+        await authorizedRequest(`/recommendations/${sessionId}/exclusions`, {
+          restaurantId,
+          reason,
+        }),
+      );
+      if (result.sessionId !== sessionId || result.items.some((item) => item.restaurantId === restaurantId)) {
         throw new ApiError('추천 결과를 확인할 수 없습니다. 다시 시도해 주세요.');
       }
-      return {
-        sessionId,
-        items: [...items].sort((a, b) => a.rank - b.rank),
-        ...(typeof radiusMeters === 'number' && Number.isFinite(radiusMeters) ? { radiusMeters } : {}),
-      };
+      return result;
     },
     async getMyInfo() {
       return readMemberProfile(await authorizedRequest('/me'));

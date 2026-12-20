@@ -87,6 +87,11 @@ export type LikeNotification = {
   message: string;
   createdAt: string;
 };
+export type CalendarData = {
+  dates: { date: string; recordCount: number; image?: string }[];
+  picks: { pickId: number; date: string; restaurantName: string; reviewId?: number; companionType?: string; foodCategory?: string }[];
+};
+
 export type ReviewDetails = {
   restaurantName: string;
   content?: string;
@@ -610,6 +615,40 @@ export function createPickeatApi(baseUrl = apiBaseUrl, fetcher: typeof fetch = f
         image: httpsUrl(Array.isArray(data.imageUrls) ? data.imageUrls[0] : undefined, baseUrl),
         companionType: nonempty(data.companionType),
         foodCategory: nonempty(data.foodCategory),
+      };
+    },
+    /** 월별 Pick 캘린더 조회 */
+    async getPickCalendar(year: number, month: number): Promise<CalendarData> {
+      const data = record(await authorizedRequest(`/me/picks/calendar?year=${year}&month=${month}`));
+      if (data.year !== year || data.month !== month || !Array.isArray(data.dates) || !Array.isArray(data.picks)) {
+        throw new ApiError('캘린더를 불러오지 못했어요.');
+      }
+      return {
+        dates: data.dates.flatMap((value) => {
+          const { date, recordCount, representativeImageUrl } = record(value);
+          if (typeof date !== 'string' || !isId(recordCount)) return [];
+          return [{ date, recordCount, image: httpsUrl(representativeImageUrl, baseUrl) }];
+        }),
+        picks: data.picks.flatMap((value) => {
+          const { pickId, date, restaurantName, status, reviewId, companionType, foodCategory } = record(value);
+          if (
+            (status !== 'SELECTED' && status !== 'REVIEWED') ||
+            !isId(pickId) ||
+            typeof date !== 'string' ||
+            typeof restaurantName !== 'string'
+          )
+            return [];
+          return [
+            {
+              pickId,
+              date,
+              restaurantName,
+              reviewId: status === 'REVIEWED' && isId(reviewId) ? reviewId : undefined,
+              companionType: nonempty(companionType),
+              foodCategory: nonempty(foodCategory),
+            },
+          ];
+        }),
       };
     },
     async getMyPicks(period: PickPeriod): Promise<RecentPick[]> {

@@ -57,11 +57,13 @@ function ReviewCard({ item, onPress }: { item: MyReview; onPress: () => void }) 
 export function HistoryScreen({
   api,
   onHome,
+  onCalendar,
   onProfile,
   onSessionExpired,
 }: {
   api: Pick<ReturnType<typeof createPickeatApi>, 'getMyReviews' | 'getReview'>;
   onHome: () => void;
+  onCalendar: () => void;
   onProfile: () => void;
   onSessionExpired: () => void;
 }) {
@@ -228,7 +230,7 @@ export function HistoryScreen({
             ))}
           </View>
         </ScrollView>
-        <BottomNav active="history" onHome={onHome} onHistory={() => {}} onProfile={onProfile} />
+        <BottomNav active="history" onHome={onHome} onCalendar={onCalendar} onHistory={() => {}} onProfile={onProfile} />
       </View>
       {details && (
         <ReviewDialog

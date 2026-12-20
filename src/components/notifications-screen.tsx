@@ -80,12 +80,14 @@ function Notice({ message, error, onRetry }: { message: string; error?: boolean;
 export function NotificationsScreen({
   api,
   onHome,
+  onCalendar,
   onHistory,
   onProfile,
   onSessionExpired,
 }: {
   api: Pick<ReturnType<typeof createPickeatApi>, 'getNotifications' | 'getReview'>;
   onHome: () => void;
+  onCalendar: () => void;
   onHistory: () => void;
   onProfile: () => void;
   onSessionExpired: () => void;
@@ -215,7 +217,7 @@ export function NotificationsScreen({
             </View>
           )}
         </ScrollView>
-        <BottomNav active="home" onHome={onHome} onHistory={onHistory} onProfile={onProfile} />
+        <BottomNav active="home" onHome={onHome} onCalendar={onCalendar} onHistory={onHistory} onProfile={onProfile} />
       </View>
       {review && (
         <ReviewDialog

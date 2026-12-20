@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { ApiError, createPickeatApi, type PickPeriod, type SelectedLocation } from '@/api/pickeat';
+import { ApiError, createPickeatApi, type PickPeriod, type ReviewDraft, type SelectedLocation } from '@/api/pickeat';
 import { sessionStore } from '@/api/session-store';
 import { ExploreScreen } from '@/components/discovery';
 import { PickCalendar } from '@/components/pick-calendar';
@@ -14,6 +14,8 @@ import { LoginScreen } from '@/components/login-screen';
 import { LocationPicker } from '@/components/location-picker';
 import { NotificationsScreen } from '@/components/notifications-screen';
 import { RecommendationFlow } from '@/components/recommendation-flow';
+
+import { ReviewWriter } from '@/components/review-writer';
 
 type SessionState = 'checking' | 'offline' | 'signedIn' | 'signedOut';
 const expiredMessage = '로그인이 만료되었어요. 다시 로그인해주세요.';
@@ -30,6 +32,7 @@ export default function PickeatFlow() {
   const [region, setRegion] = useState<string>();
   const [restaurantId, setRestaurantId] = useState<number>();
   const [location, setLocation] = useState<SelectedLocation>();
+  const [draft, setDraft] = useState<ReviewDraft>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const locked = useRef(false);
@@ -74,6 +77,7 @@ export default function PickeatFlow() {
     setRegion(undefined);
     setRestaurantId(undefined);
     setLocation(undefined);
+    setDraft(undefined);
   }, []);
 
   const expireSession = useCallback(() => {
@@ -153,6 +157,20 @@ export default function PickeatFlow() {
   }
 
   if (session === 'signedIn') {
+    if (draft) {
+      return (
+        <ReviewWriter
+          api={api}
+          draft={draft}
+          onCancel={goHome}
+          onSaved={() => {
+            goHome();
+            setScreen('history');
+          }}
+          onSessionExpired={expireSession}
+        />
+      );
+    }
     if (screen === 'explore') {
       if (!region) return null;
       return (
@@ -197,6 +215,7 @@ export default function PickeatFlow() {
           api={api}
           location={location}
           onChangeLocation={() => setLocation(undefined)}
+          onWrite={setDraft}
           onHome={goHome}
           onSessionExpired={expireSession}
         />
@@ -209,6 +228,7 @@ export default function PickeatFlow() {
       return (
         <PickCalendar
           api={api}
+          onWrite={setDraft}
           onHome={goHome}
           onHistory={() => setScreen('history')}
           onProfile={() => setScreen('profile')}

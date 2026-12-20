@@ -550,6 +550,7 @@ test('캘린더는 요청 월을 확인하고 취소된 Pick과 미기록 상세
       { ...row, pickId: 1, reviewId: 20, status: 'REVIEWED' },
       { ...row, pickId: 2, status: 'SELECTED' },
       { ...row, pickId: 3, status: 'CANCELED' },
+      { ...row, pickId: 4, status: 'REVIEWED' },
     ],
   };
   const { api, check } = fixture([login, { ...query, data: { ...month, month: 12 } }, { ...query, data: month }]);
@@ -565,4 +566,47 @@ test('캘린더는 요청 월을 확인하고 취소된 Pick과 미기록 상세
     ],
   );
   check();
+});
+
+test('사진 발급은 크기를 포함하고 기록 저장은 원본 Pick에 비공개로 연결된다', async () => {
+  const bytes = Uint8Array.of(0xff, 0xd8, 0xff, 1).buffer;
+  const uploadUrl = 'https://upload.pickeat.test/review?signature=test';
+  const imageUrl = 'https://images.pickeat.test/reviews/photo.jpg';
+  const draft = { pickId: 55, restaurantName: '기록 식당', foodCategory: 'KOREAN', companionType: 'SOLO' };
+  let uploads = 0;
+  let saves = 0;
+  const api = createPickeatApi(base, async (url, init) => {
+    if (url.endsWith('/auth/login')) return Response.json(firstTokens);
+    if (url === uploadUrl) {
+      assert.equal(init.method, 'PUT');
+      assert.deepEqual(init.headers, { 'Content-Type': 'image/jpeg' });
+      assert.equal(init.credentials, 'omit');
+      assert.equal(init.body, bytes);
+      return new Response(null, { status: ++uploads === 1 ? 503 : 200 });
+    }
+    assert.equal(init.headers.Authorization, 'Bearer mock-access');
+    assert.equal(init.method, 'POST');
+    if (url === base + 'v1/reviews/images/upload-urls') {
+      assert.deepEqual(JSON.parse(init.body), { images: [{ contentType: 'image/jpeg', contentLength: bytes.byteLength }] });
+      return Response.json({ uploads: [{ uploadUrl, imageUrl, contentType: 'image/jpeg' }] });
+    }
+    assert.equal(url, base + 'v1/reviews');
+    assert.deepEqual(JSON.parse(init.body), {
+      pickId: 55,
+      visibility: 'PRIVATE',
+      content: '기록 내용',
+      foodCategory: 'KOREAN',
+      companionType: 'SOLO',
+      imageUrls: [imageUrl],
+    });
+    return ++saves === 1 ? Response.json({}, { status: 503 }) : Response.json({ reviewId: 44, pickId: 55 }, { status: 201 });
+  });
+  await api.login(login.body.email, login.body.password);
+  await assert.rejects(api.createPrivateReview(draft, '기록 내용', []), /기록 내용을 확인해주세요/);
+  await assert.rejects(api.uploadReviewImage(bytes), /사진을 업로드하지 못했어요/);
+  assert.equal(await api.uploadReviewImage(bytes), imageUrl);
+  await assert.rejects(api.createPrivateReview(draft, '기록 내용', [imageUrl]), { status: 503 });
+  assert.equal(await api.createPrivateReview(draft, ' 기록 내용 ', [imageUrl]), 44);
+  assert.equal(uploads, 2);
+  assert.equal(saves, 2);
 });

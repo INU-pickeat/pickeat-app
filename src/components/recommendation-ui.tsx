@@ -51,12 +51,14 @@ export function RecommendationAction({
   disabled,
   secondary,
   accessibilityLabel,
+  labelColor,
 }: {
   label: string;
   onPress: () => void;
   disabled?: boolean;
   secondary?: boolean;
   accessibilityLabel?: string;
+  labelColor?: string;
 }) {
   return (
     <Pressable
@@ -67,7 +69,7 @@ export function RecommendationAction({
       onPress={onPress}
       style={({ pressed }) => [styles.action, secondary && styles.secondary, (pressed || disabled) && styles.dimmed]}
     >
-      <Text style={[styles.actionLabel, secondary && styles.secondaryLabel]}>{label}</Text>
+      <Text style={[styles.actionLabel, secondary && styles.secondaryLabel, labelColor && { color: labelColor }]}>{label}</Text>
     </Pressable>
   );
 }
@@ -348,7 +350,7 @@ export function ResultHeading({
   );
 }
 
-function photoSource(url?: string | null) {
+export function photoSource(url?: string | null) {
   if (!url) return undefined;
   try {
     const resolved = new URL(url, process.env.EXPO_PUBLIC_API_BASE_URL?.trim());
@@ -458,11 +460,13 @@ export function PickCompletion({
   onRestart,
   onHome,
   onNavigate,
+  onWrite,
 }: {
   name: string;
   onRestart: () => void;
   onHome: () => void;
   onNavigate: () => void;
+  onWrite: () => void;
 }) {
   const { height } = useWindowDimensions();
   return (
@@ -484,6 +488,7 @@ export function PickCompletion({
       </View>
       <View style={styles.completeFooter}>
         <RecommendationAction label="길안내" onPress={onNavigate} />
+        <RecommendationAction label="기록하기" onPress={onWrite} secondary />
         <RecommendationAction label="새 추천 받기" onPress={onRestart} secondary />
       </View>
     </ScrollView>

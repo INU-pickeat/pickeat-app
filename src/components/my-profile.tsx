@@ -1,5 +1,3 @@
-import { File } from 'expo-file-system';
-import { launchImageLibraryAsync } from 'expo-image-picker';
 import { useFonts } from 'expo-font';
 import { Image } from 'expo-image';
 import { StatusBar } from 'expo-status-bar';
@@ -7,15 +5,8 @@ import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { BackHandler, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import {
-  ApiError,
-  maxProfilePhotoBytes,
-  profilePhotoSizeError,
-  profilePhotoType,
-  type createPickeatApi,
-  type MemberProfile,
-  type ProfileChanges,
-} from '@/api/pickeat';
+import { ApiError, type createPickeatApi, type MemberProfile, type ProfileChanges } from '@/api/pickeat';
+import { pickPhotos } from '@/components/pick-photos';
 import { BottomNav } from '@/components/bottom-nav';
 import { styles } from '@/components/my-profile.styles';
 
@@ -139,25 +130,16 @@ export function MyProfile({
     if (pickerLock.current || saveLock.current) return;
     pickerLock.current = true;
     setPickingPhoto(true);
-    let discardedWebUri: string | undefined;
     try {
-      const result = await launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1 });
-      if (result.canceled) return;
-      const asset = result.assets[0];
-      if (Platform.OS === 'web') discardedWebUri = asset.uri;
-      const file = asset.file ?? new File(asset.uri);
-      if (file.size > maxProfilePhotoBytes) throw new ApiError(profilePhotoSizeError);
-      const bytes = await file.arrayBuffer();
-      profilePhotoType(bytes);
-      setPhoto({ uri: asset.uri, bytes });
-      discardedWebUri = undefined;
+      const [picked] = await pickPhotos(1);
+      if (!picked) return;
+      setPhoto(picked);
       uploadedPhoto.current = undefined;
       setPhotoError('');
       setSaveError('');
     } catch (failure) {
       setPhotoError(failure instanceof ApiError ? failure.message : '사진을 불러오지 못했어요. 다시 골라주세요.');
     } finally {
-      if (discardedWebUri) URL.revokeObjectURL(discardedWebUri);
       pickerLock.current = false;
       setPickingPhoto(false);
     }

@@ -87,9 +87,11 @@ export type LikeNotification = {
   message: string;
   createdAt: string;
 };
+export type ReviewDraft = { pickId: number; restaurantName: string; companionType?: string; foodCategory?: string; image?: string };
+
 export type CalendarData = {
   dates: { date: string; recordCount: number; image?: string }[];
-  picks: { pickId: number; date: string; restaurantName: string; reviewId?: number; companionType?: string; foodCategory?: string }[];
+  picks: (ReviewDraft & { date: string; reviewId?: number })[];
 };
 
 export type ReviewDetails = {
@@ -346,6 +348,32 @@ export function createPickeatApi(baseUrl = apiBaseUrl, fetcher: typeof fetch = f
     return { memberId, nickname, bio: bio ?? '', profileImageUrl: httpsUrl(profileImageUrl, baseUrl) };
   }
 
+  /** 서명 URL로 사진 원본 전송 */
+  async function putPhoto(bytes: ArrayBuffer, contentType: string, signed: Record<string, unknown>) {
+    const uploadUrl = httpsUrl(signed.uploadUrl);
+    const imageUrl = httpsUrl(signed.imageUrl);
+    if (!uploadUrl || !imageUrl || signed.contentType !== contentType) {
+      throw new ApiError('사진 업로드 주소를 확인하지 못했어요.');
+    }
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 60000);
+    try {
+      const response = await fetcher(uploadUrl, {
+        method: 'PUT',
+        headers: { 'Content-Type': contentType },
+        body: bytes,
+        credentials: 'omit',
+        signal: controller.signal,
+      });
+      if (!response.ok) throw new Error();
+    } catch {
+      throw new ApiError('사진을 업로드하지 못했어요. 다시 시도해주세요.');
+    } finally {
+      clearTimeout(timeout);
+    }
+    return imageUrl;
+  }
+
   /** 공통 탐색 스팟 조회 */
   async function requestDiscoverySpots(): Promise<unknown[]> {
     const { spots } = record(await request('/discovery-spots'));
@@ -517,6 +545,43 @@ export function createPickeatApi(baseUrl = apiBaseUrl, fetcher: typeof fetch = f
     async getMyInfo() {
       return readMemberProfile(await authorizedRequest('/me'));
     },
+    /** 후기 사진 발급 및 업로드 */
+    async uploadReviewImage(bytes: ArrayBuffer) {
+      const contentType = profilePhotoType(bytes);
+      const { uploads } = record(
+        await authorizedRequest('/reviews/images/upload-urls', {
+          images: [{ contentType, contentLength: bytes.byteLength }],
+        }),
+      );
+      if (!Array.isArray(uploads) || uploads.length !== 1) throw new ApiError('사진 업로드 주소를 확인하지 못했어요.');
+      return putPhoto(bytes, contentType, record(uploads[0]));
+    },
+    /** 비공개 방문 기록 저장 */
+    async createPrivateReview(draft: ReviewDraft, content: string, imageUrls: string[]) {
+      if (
+        !isId(draft.pickId) ||
+        !draft.foodCategory ||
+        !draft.companionType ||
+        !content.trim() ||
+        content.trim().length > 500 ||
+        imageUrls.length < 1 ||
+        imageUrls.length > 5
+      ) {
+        throw new ApiError('기록 내용을 확인해주세요.');
+      }
+      const data = record(
+        await authorizedRequest('/reviews', {
+          pickId: draft.pickId,
+          content: content.trim(),
+          foodCategory: draft.foodCategory,
+          companionType: draft.companionType,
+          visibility: 'PRIVATE',
+          imageUrls,
+        }),
+      );
+      if (!isId(data.reviewId) || String(data.pickId) !== String(draft.pickId)) throw new ApiError('기록 저장 결과를 확인하지 못했어요.');
+      return data.reviewId;
+    },
     /** 프로필 사진 업로드 */
     async uploadProfileImage(bytes: ArrayBuffer) {
       const contentType = profilePhotoType(bytes);
@@ -526,32 +591,12 @@ export function createPickeatApi(baseUrl = apiBaseUrl, fetcher: typeof fetch = f
           contentLength: bytes.byteLength,
         }),
       );
-      const uploadUrl = httpsUrl(signed.uploadUrl);
-      const imageUrl = httpsUrl(signed.imageUrl);
-      if (!uploadUrl || !imageUrl || signed.contentType !== contentType) {
-        throw new ApiError('사진 업로드 주소를 확인하지 못했어요.');
-      }
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 60000);
-      try {
-        const response = await fetcher(uploadUrl, {
-          method: 'PUT',
-          headers: { 'Content-Type': contentType },
-          body: bytes,
-          credentials: 'omit',
-          signal: controller.signal,
-        });
-        if (!response.ok) throw new Error();
-      } catch {
-        throw new ApiError('사진을 업로드하지 못했어요. 다시 시도해주세요.');
-      } finally {
-        clearTimeout(timeout);
-      }
-      return imageUrl;
+      return putPhoto(bytes, contentType, signed);
     },
     async updateMyInfo(changes: ProfileChanges) {
       return readMemberProfile(await authorizedRequest('/me', changes, 'PATCH'));
     },
+
     async getNickname() {
       const { nickname } = record(await authorizedRequest('/me'));
       return nonempty(nickname);
@@ -630,9 +675,9 @@ export function createPickeatApi(baseUrl = apiBaseUrl, fetcher: typeof fetch = f
           return [{ date, recordCount, image: httpsUrl(representativeImageUrl, baseUrl) }];
         }),
         picks: data.picks.flatMap((value) => {
-          const { pickId, date, restaurantName, status, reviewId, companionType, foodCategory } = record(value);
+          const { pickId, date, restaurantName, status, reviewId, companionType, foodCategory, restaurantImageUrl } = record(value);
           if (
-            (status !== 'SELECTED' && status !== 'REVIEWED') ||
+            (status !== 'SELECTED' && (status !== 'REVIEWED' || !isId(reviewId))) ||
             !isId(pickId) ||
             typeof date !== 'string' ||
             typeof restaurantName !== 'string'
@@ -643,6 +688,7 @@ export function createPickeatApi(baseUrl = apiBaseUrl, fetcher: typeof fetch = f
               pickId,
               date,
               restaurantName,
+              image: httpsUrl(restaurantImageUrl, baseUrl),
               reviewId: status === 'REVIEWED' && isId(reviewId) ? reviewId : undefined,
               companionType: nonempty(companionType),
               foodCategory: nonempty(foodCategory),

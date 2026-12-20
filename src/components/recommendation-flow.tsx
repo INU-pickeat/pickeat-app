@@ -16,6 +16,7 @@ import {
   type PriceRange,
   type Recommendation,
   type Restaurant,
+  type ReviewDraft,
   type SelectedLocation,
 } from '@/api/pickeat';
 import {
@@ -23,6 +24,7 @@ import {
   CategoryOptions,
   ConditionStep,
   PickCompletion,
+  photoSource,
   PriceOptions,
   RecommendationAction,
   recommendationBackgrounds,
@@ -48,6 +50,7 @@ export function RecommendationFlow({
   location,
   onChangeLocation,
   onHome,
+  onWrite,
   onSessionExpired,
 }: {
   api: Pick<
@@ -57,6 +60,7 @@ export function RecommendationFlow({
   location: SelectedLocation;
   onChangeLocation: () => void;
   onHome: () => void;
+  onWrite: (draft: ReviewDraft) => void;
   onSessionExpired: () => void;
 }) {
   useFonts(recommendationFonts);
@@ -70,7 +74,7 @@ export function RecommendationFlow({
   const [result, setResult] = useState<Recommendation>();
   const [selected, setSelected] = useState<Restaurant>();
   const [navigationOpen, setNavigationOpen] = useState(false);
-  const [saved, setSaved] = useState<Restaurant>();
+  const [saved, setSaved] = useState<Restaurant & { pickId: number }>();
   const [savingId, setSavingId] = useState<number>();
   const [conflict, setConflict] = useState(false);
   const [error, setError] = useState('');
@@ -201,8 +205,8 @@ export function RecommendationFlow({
     setSavingId(restaurant.restaurantId);
     setError('');
     try {
-      await api.savePick(result.sessionId, restaurant.restaurantId);
-      setSaved({ ...restaurant, name });
+      const pickId = await api.savePick(result.sessionId, restaurant.restaurantId);
+      setSaved({ ...restaurant, name, pickId });
       changeStep('complete');
     } catch (failure) {
       if (failure instanceof ApiError && failure.code === 'PICK_003') {
@@ -387,7 +391,21 @@ export function RecommendationFlow({
                   accessibilityElementsHidden={navigationOpen}
                   importantForAccessibility={navigationOpen ? 'no-hide-descendants' : 'auto'}
                 >
-                  <PickCompletion name={saved.name} onHome={onHome} onRestart={restart} onNavigate={() => setNavigationOpen(true)} />
+                  <PickCompletion
+                    name={saved.name}
+                    onHome={onHome}
+                    onRestart={restart}
+                    onNavigate={() => setNavigationOpen(true)}
+                    onWrite={() =>
+                      onWrite({
+                        pickId: saved.pickId,
+                        restaurantName: saved.name,
+                        foodCategory: saved.foodCategory,
+                        companionType: companion,
+                        image: photoSource(saved.representativeImageUrl) ?? undefined,
+                      })
+                    }
+                  />
                 </View>
                 {navigationOpen && (
                   <NavigationLinksDialog id={saved.restaurantId} load={api.getNavigationLinks} onClose={() => setNavigationOpen(false)} />

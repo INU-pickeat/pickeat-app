@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { ApiError, type CalendarData, type ReviewDetails, type createPickeatApi } from '@/api/pickeat';
+import { ApiError, type CalendarData, type ReviewDraft, type ReviewDetails, type createPickeatApi } from '@/api/pickeat';
 import { BottomNav } from '@/components/bottom-nav';
 import { styles as shared } from '@/components/home-picks.styles';
 import { ReviewDialog, reviewTags } from '@/components/review-dialog';
@@ -53,12 +53,14 @@ export function PickCalendar({
   onHome,
   onHistory,
   onProfile,
+  onWrite,
   onSessionExpired,
 }: {
   api: Pick<ReturnType<typeof createPickeatApi>, 'getPickCalendar' | 'getReview'>;
   onHome: () => void;
   onHistory: () => void;
   onProfile: () => void;
+  onWrite: (draft: ReviewDraft) => void;
   onSessionExpired: () => void;
 }) {
   useFonts(fonts);
@@ -227,9 +229,9 @@ export function PickCalendar({
                     <Pressable
                       accessibilityRole="button"
                       accessibilityLabel={reviewId ? `${pick.restaurantName} 기록 완료` : '기록하기'}
-                      disabled={!reviewId}
                       onPress={() => {
                         if (reviewId) openReview(reviewId);
+                        else onWrite(pick);
                       }}
                       style={styles.action}
                     >

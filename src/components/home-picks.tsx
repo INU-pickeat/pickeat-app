@@ -42,6 +42,7 @@ export function HomePicks({
   period,
   onPeriod,
   onHome,
+  onCalendar,
   onRecent,
   onHistory,
   onProfile,
@@ -57,6 +58,7 @@ export function HomePicks({
   period: PickPeriod;
   onPeriod: (period: PickPeriod) => void;
   onHome: () => void;
+  onCalendar: () => void;
   onRecent: () => void;
   onHistory: () => void;
   onDetail: (id: number) => void;
@@ -294,7 +296,7 @@ export function HomePicks({
           )}
           {isHome && <DiscoveryRegions api={api} onRegion={onRegion} />}
         </ScrollView>
-        <BottomNav active="home" onHome={onHome} onHistory={onHistory} onProfile={onProfile} />
+        <BottomNav active="home" onHome={onHome} onCalendar={onCalendar} onHistory={onHistory} onProfile={onProfile} />
       </View>
       {deleteTarget != null && <CancelPickDialog busy={deleting} error={deleteError} onClose={closeDelete} onConfirm={confirmDelete} />}
     </SafeAreaView>

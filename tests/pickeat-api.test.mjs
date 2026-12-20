@@ -538,3 +538,31 @@ test('식당별 Pick 취소는 기간 없이 요청하고 기록이 남은 집�
   await assert.rejects(api.deleteRestaurantPicks(10), { status: 404, code: 'PICK_001' });
   check();
 });
+
+test('캘린더는 요청 월을 확인하고 취소된 Pick과 미기록 상세를 제외한다', async () => {
+  const query = { path: '/me/picks/calendar?year=2026&month=11', token: firstTokens.accessToken };
+  const row = { date: '2026-11-20', restaurantName: '캘린더 식당' };
+  const month = {
+    year: 2026,
+    month: 11,
+    dates: [{ date: row.date, recordCount: 1 }],
+    picks: [
+      { ...row, pickId: 1, reviewId: 20, status: 'REVIEWED' },
+      { ...row, pickId: 2, status: 'SELECTED' },
+      { ...row, pickId: 3, status: 'CANCELED' },
+    ],
+  };
+  const { api, check } = fixture([login, { ...query, data: { ...month, month: 12 } }, { ...query, data: month }]);
+  await api.login(login.body.email, login.body.password);
+  await assert.rejects(api.getPickCalendar(2026, 11), /캘린더를 불러오지 못했어요/);
+  const result = await api.getPickCalendar(2026, 11);
+  assert.equal(result.dates[0].recordCount, 1);
+  assert.deepEqual(
+    result.picks.map(({ pickId, reviewId }) => [pickId, reviewId]),
+    [
+      [1, 20],
+      [2, undefined],
+    ],
+  );
+  check();
+});

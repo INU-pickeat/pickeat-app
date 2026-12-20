@@ -5,6 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ApiError, createPickeatApi, type PickPeriod, type SelectedLocation } from '@/api/pickeat';
 import { sessionStore } from '@/api/session-store';
 import { ExploreScreen } from '@/components/discovery';
+import { PickCalendar } from '@/components/pick-calendar';
 import { HistoryScreen } from '@/components/history-screen';
 import { HomePicks } from '@/components/home-picks';
 import { RestaurantDetail } from '@/components/restaurant-detail';
@@ -21,7 +22,9 @@ const expiredMessage = '로그인이 만료되었어요. 다시 로그인해주�
 export default function PickeatFlow() {
   const [api] = useState(() => createPickeatApi(undefined, undefined, sessionStore));
   const [session, setSession] = useState<SessionState>('checking');
-  const [screen, setScreen] = useState<'home' | 'recent' | 'location' | 'profile' | 'notifications' | 'history' | 'explore'>('home');
+  const [screen, setScreen] = useState<'home' | 'recent' | 'location' | 'profile' | 'notifications' | 'history' | 'explore' | 'calendar'>(
+    'home',
+  );
   const [nickname, setNickname] = useState<string>();
   const [period, setPeriod] = useState<PickPeriod>('week');
   const [region, setRegion] = useState<string>();
@@ -84,7 +87,7 @@ export default function PickeatFlow() {
     if (
       Platform.OS !== 'android' ||
       session !== 'signedIn' ||
-      (screen !== 'recent' && screen !== 'notifications' && screen !== 'history' && screen !== 'explore')
+      (screen !== 'recent' && screen !== 'notifications' && screen !== 'history' && screen !== 'explore' && screen !== 'calendar')
     )
       return;
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -202,14 +205,34 @@ export default function PickeatFlow() {
     if (screen === 'location') {
       return <LocationPicker api={api} onSelect={setLocation} onBack={goHome} onSessionExpired={expireSession} />;
     }
+    if (screen === 'calendar') {
+      return (
+        <PickCalendar
+          api={api}
+          onHome={goHome}
+          onHistory={() => setScreen('history')}
+          onProfile={() => setScreen('profile')}
+          onSessionExpired={expireSession}
+        />
+      );
+    }
     if (screen === 'history') {
-      return <HistoryScreen api={api} onHome={goHome} onProfile={() => setScreen('profile')} onSessionExpired={expireSession} />;
+      return (
+        <HistoryScreen
+          api={api}
+          onHome={goHome}
+          onCalendar={() => setScreen('calendar')}
+          onProfile={() => setScreen('profile')}
+          onSessionExpired={expireSession}
+        />
+      );
     }
     if (screen === 'notifications') {
       return (
         <NotificationsScreen
           api={api}
           onHome={goHome}
+          onCalendar={() => setScreen('calendar')}
           onHistory={() => setScreen('history')}
           onProfile={() => setScreen('profile')}
           onSessionExpired={expireSession}
@@ -221,6 +244,7 @@ export default function PickeatFlow() {
         <MyProfile
           api={api}
           onHome={goHome}
+          onCalendar={() => setScreen('calendar')}
           onHistory={() => setScreen('history')}
           onNickname={setNickname}
           onLogout={logout}
@@ -238,6 +262,7 @@ export default function PickeatFlow() {
         period={screen === 'home' ? 'week' : period}
         onPeriod={setPeriod}
         onHome={goHome}
+        onCalendar={() => setScreen('calendar')}
         onRecent={goRecent}
         onHistory={() => setScreen('history')}
         onProfile={() => setScreen('profile')}

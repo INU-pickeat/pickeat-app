@@ -47,6 +47,7 @@ function ProfilePhoto({ url, editing }: { url?: string; editing?: boolean }) {
 export function MyProfile({
   api,
   onHome,
+  onCalendar,
   onHistory,
   onNickname,
   onLogout,
@@ -56,6 +57,7 @@ export function MyProfile({
 }: {
   api: Pick<ReturnType<typeof createPickeatApi>, 'getMyInfo' | 'updateMyInfo' | 'uploadProfileImage'>;
   onHome: () => void;
+  onCalendar: () => void;
   onHistory: () => void;
   onNickname: (nickname: string) => void;
   onLogout: () => void;
@@ -364,7 +366,7 @@ export function MyProfile({
             </Text>
           )}
         </ScrollView>
-        <BottomNav active="profile" onHome={onHome} onHistory={onHistory} onProfile={() => {}} />
+        <BottomNav active="profile" onHome={onHome} onCalendar={onCalendar} onHistory={onHistory} onProfile={() => {}} />
       </View>
       <Modal
         transparent

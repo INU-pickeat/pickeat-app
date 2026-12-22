@@ -14,7 +14,6 @@ const defaultPhoto = require('@/assets/images/profile/profile_default.png');
 const editPhotoIcon = require('@/assets/images/profile/profile_edit.svg');
 const arrow = require('@/assets/images/location/back.svg');
 const glow = require('@/assets/images/home/list-glow.svg');
-const menuItems = ['알림 설정', '이용약관', '서비스 정보', '로그아웃'] as const;
 const fonts = {
   'Pretendard-Regular': require('@/assets/fonts/pretendard/Pretendard-Regular.otf'),
   'Pretendard-Medium': require('@/assets/fonts/pretendard/Pretendard-Medium.otf'),
@@ -327,20 +326,10 @@ export function MyProfile({
             </View>
           )}
           <View style={styles.menu}>
-            {menuItems.map((item) => (
-              <Pressable
-                accessibilityRole="button"
-                key={item}
-                style={styles.menuRow}
-                onPress={() => {
-                  if (item === '로그아웃') setLogoutOpen(true);
-                  else setNotice('추가 예정입니다.');
-                }}
-              >
-                <Text style={styles.menuText}>{item}</Text>
-                <View style={styles.chevron} />
-              </Pressable>
-            ))}
+            <Pressable accessibilityRole="button" style={styles.menuRow} onPress={() => setLogoutOpen(true)}>
+              <Text style={styles.menuText}>로그아웃</Text>
+              <View style={styles.chevron} />
+            </Pressable>
           </View>
           {!!notice && (
             <Text accessibilityLiveRegion="polite" style={styles.notice}>

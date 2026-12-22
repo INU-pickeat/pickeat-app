@@ -1,5 +1,4 @@
 import { useFonts } from 'expo-font';
-import { Image } from 'expo-image';
 import { StatusBar } from 'expo-status-bar';
 import { useRef, useState, type ComponentRef } from 'react';
 import {
@@ -18,10 +17,6 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 const webOrigin = 'https://www.pickeat.kr';
-const providers = [
-  { name: '구글', asset: require('@/assets/images/auth/google.svg') },
-  { name: '애플', asset: require('@/assets/images/auth/apple.svg') },
-];
 const fonts = {
   'Pretendard-Regular': require('@/assets/fonts/pretendard/Pretendard-Regular.otf'),
   'Pretendard-Medium': require('@/assets/fonts/pretendard/Pretendard-Medium.otf'),
@@ -169,30 +164,6 @@ export function LoginScreen({
                   <Text style={styles.primaryText}>{busy ? '로그인 중…' : '로그인'}</Text>
                 </Pressable>
               </View>
-              <View style={styles.divider}>
-                <View style={styles.line} />
-                <Text style={styles.dividerText}>또는</Text>
-                <View style={styles.line} />
-              </View>
-              <View style={styles.social}>
-                {providers.map(({ name, asset }) => (
-                  <Pressable
-                    key={name}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${name} 로그인`}
-                    disabled={busy}
-                    onPress={() => setNotice('추가 예정입니다.')}
-                    style={styles.socialButton}
-                  >
-                    <Image
-                      source={asset}
-                      style={[styles.socialIcon, name === '애플' && styles.appleIcon]}
-                      contentFit="contain"
-                      accessible={false}
-                    />
-                  </Pressable>
-                ))}
-              </View>
               <View style={styles.signup}>
                 <Text style={styles.signupPrompt}>계정이 없으신가요?</Text>
                 <Pressable
@@ -257,13 +228,6 @@ const styles = StyleSheet.create({
   primaryText: { ...bold, textAlign: 'center', color: '#FFFFFF', fontSize: 14, lineHeight: 21 },
   disabled: { opacity: 0.5 },
   error: { ...regular, textAlign: 'center', color: '#777777', fontSize: 14, lineHeight: 20 },
-  divider: { flexDirection: 'row', alignItems: 'center', gap: 12, marginVertical: 40 },
-  dividerText: { ...medium, color: orange, fontSize: 14, lineHeight: 20 },
-  line: { height: 2, flex: 1, backgroundColor: orange },
-  social: { flexDirection: 'row', justifyContent: 'center', gap: 20 },
-  socialButton: { width: 48, height: 48, borderRadius: 24, backgroundColor: '#FCEBDC', alignItems: 'center', justifyContent: 'center' },
-  socialIcon: { width: 20, height: 20 },
-  appleIcon: { height: 24, transform: [{ translateY: -1.5 }] },
   signup: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', columnGap: 7, marginTop: 24 },
   signupPrompt: { ...medium, color: label, fontSize: 14, lineHeight: 20 },
   signupLink: { ...bold, color: label, fontSize: 14, lineHeight: 20 },

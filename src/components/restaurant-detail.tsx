@@ -210,9 +210,6 @@ export function RestaurantDetail({
               </Text>
             )}
             <View style={styles.discoveryActions}>
-              <Pressable accessibilityRole="button" onPress={() => setDiscoveryFeedback('구현 예정입니다.')} style={styles.discoveryButton}>
-                <Text style={styles.discoveryLabel}>pick 지도에 저장</Text>
-              </Pressable>
               <Pressable accessibilityRole="button" onPress={shareRestaurant} style={styles.discoveryButton}>
                 <Text style={styles.discoveryLabel}>친구에게 공유</Text>
               </Pressable>
